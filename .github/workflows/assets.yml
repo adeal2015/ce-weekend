@@ -1,0 +1,36 @@
+name: design-assets
+on:
+  push:
+    paths: ['.github/workflows/assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch
+        run: |
+          UA="ce-weekend-design/1.0 (github.com/adeal2015/ce-weekend)"
+          mkdir -p design-assets/photos design-assets/tiles design-assets/posters
+          for t in Marché_aux_puces_de_la_porte_de_Vanves Le_Grand_Rex Jardin_du_Luxembourg Marché_de_Noël_de_Strasbourg Vide-grenier Grand_Palais_de_Paris Théâtre_du_Châtelet Parc_de_Sceaux Musée_Rodin Malakoff_\(Hauts-de-Seine\) Brocante Marché_aux_livres_anciens_et_d\'occasion_du_parc_Georges-Brassens; do
+            u=$(curl -s -A "$UA" "https://fr.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail&pithumbsize=1000&format=json&redirects=1&titles=$t" | jq -r '.query.pages[]|.thumbnail.source // empty')
+            n=$(echo "$t" | tr -cd 'A-Za-z0-9_-')
+            if [ -n "$u" ]; then curl -sL -A "$UA" -o "design-assets/photos/$n.${u##*.}" "$u"; echo "$n $u"; fi
+            sleep 1
+          done
+          for z in 16; do for x in 33184 33185 33186 33187 33188; do for y in 22554 22555 22556 22557 22558 22559 22560; do
+            curl -sL -A "$UA" -o "design-assets/tiles/$z-$x-$y.png" "https://tile.openstreetmap.org/$z/$x/$y.png"; sleep 0.3
+          done; done; done
+          curl -sL -o design-assets/posters/lucy.jpg https://fr.web.img6.acsta.net/img/37/8b/378b27edb6f6e4af9118a32aa23bce23.jpg
+          curl -sL -o design-assets/posters/beaupere.jpg https://fr.web.img3.acsta.net/img/e7/b2/e7b2d3047feb71205387d7e2b34d02a2.jpg
+          curl -sL -o design-assets/posters/billie.jpg https://fr.web.img5.acsta.net/img/e1/e2/e1e26762a29dabe9fec6d1bf189bb4fa.jpg
+          curl -sL -o design-assets/posters/camembert.jpg https://fr.web.img6.acsta.net/img/de/01/de019123ff2a620ecfc2c45bc743ab01.jpg
+          curl -sL -o design-assets/posters/wildhorse.jpg https://fr.web.img5.acsta.net/img/19/2c/192c21b88207a32bb9c1a043c51f053b.jpg
+          ls -la design-assets/*
+          git config user.name "design-bot"
+          git config user.email "design-bot@users.noreply.github.com"
+          git add design-assets
+          git commit -m "Design assets" || true
+          git push
