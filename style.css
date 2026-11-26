@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 :root{
   --green:#16392c;--green2:#24624b;--mint:#dcefe5;
   --red:#e2432f;--sun:#f4b63a;--sky:#2f6fd6;
@@ -172,3 +173,6 @@ h2{font-size:22px;font-weight:700}
 .v-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.brand{position:static;margin-bottom:16px}
+.hero-in{padding-top:max(28px,env(safe-area-inset-top))}
