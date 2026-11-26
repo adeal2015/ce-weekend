@@ -144,7 +144,7 @@ function renderHero() {
   if (DATA.transports) al.push(`<div class="alert">${svg(FACT.metro)}<span>${esc(DATA.transports)}</span></div>`);
   $('alerts').innerHTML = al.join('');
   $('maj').textContent = 'Programme mis à jour le ' + DATA.maj + '.';
-  const cands = ITEMS.filter((x) => x.s && imgUrl(x));
+  const cands = [...ITEMS.filter((x) => x.s && imgUrl(x) && !x.img), ...ITEMS.filter((x) => x.s && x.img)];
   const tryNext = (i) => {
     if (i >= cands.length) return;
     const im = new Image();
@@ -365,7 +365,7 @@ document.addEventListener('click', (e) => {
   const c = t.closest('.cat-chip'); if (c) { const v = c.dataset.v; st.cats = st.cats.includes(v) ? st.cats.filter((x) => x !== v) : [...st.cats, v]; render(); return; }
   if (t.closest('#out')) { st.out = !st.out; if (st.out) st.abri = false; render(); return; }
   for (const k of ['free', 'abri', 'near']) if (t.closest('#' + k)) { st[k] = !st[k]; if (k === 'abri' && st.abri) st.out = false; render(); return; }
-  if (t.closest('#reset') || t.closest('#reset2')) { st = {...BLANK, who: st.who}; render(); return; }
+  if (t.closest('#reset') || t.closest('#reset2')) { st = {...BLANK}; render(); return; }
   if (t.closest('#vList')) { setView('list'); return; }
   if (t.closest('#vMap')) { setView('map'); return; }
   const card = t.closest('.card, .pick, .v-results button');
