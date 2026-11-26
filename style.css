@@ -176,3 +176,7 @@ h2{font-size:22px;font-weight:700}
 
 .brand{position:static;margin-bottom:16px}
 .hero-in{padding-top:max(28px,env(safe-area-inset-top))}
+.arrows{display:flex;gap:8px}
+.arr{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:26px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow);padding-bottom:3px}
+.arr:hover{background:var(--green);color:#fff;border-color:var(--green)}
+.rail{scroll-behavior:smooth}

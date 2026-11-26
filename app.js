@@ -59,12 +59,24 @@ function imgUrl(x) {
   if (x.c === 'Cinéma' || !x.u || GENERIC.test(x.u)) return null;
   return 'https://kxwsldtlyyvsydpwhkac.supabase.co/functions/v1/og?u=' + encodeURIComponent(x.u);
 }
+const OG = 'https://kxwsldtlyyvsydpwhkac.supabase.co/functions/v1/og?u=';
+const CAT_IMG = {
+  'Chiner': 'https://fr.wikipedia.org/wiki/Vide-grenier',
+  'Marchés de Noël': 'https://en.wikipedia.org/wiki/Christmas_market',
+  'Lumières': 'https://en.wikipedia.org/wiki/Lantern_festival',
+  'Expos': 'https://en.wikipedia.org/wiki/Art_gallery',
+  'Cinéma': 'https://fr.wikipedia.org/wiki/Le_Grand_Rex',
+  'Spectacles': 'https://fr.wikipedia.org/wiki/Théâtre_du_Châtelet',
+  'Escapades': 'https://fr.wikipedia.org/wiki/Château_de_Vaux-le-Vicomte',
+  'Plein air': 'https://fr.wikipedia.org/wiki/Jardin_du_Luxembourg'
+};
+const catImg = (c) => OG + encodeURIComponent(CAT_IMG[c] || CAT_IMG['Expos']);
 function photo(x, extra = '') {
   const col = COLORS[x.c] || '#16392c';
-  const src = imgUrl(x);
-  return `<div class="ph" style="background:linear-gradient(135deg,${col},${col}bb)">`
-    + `<div class="ill">${svg(ICONS[x.c] || ICONS['Expos'])}</div>`
-    + (src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="this.remove()">` : '')
+  const fb = catImg(x.c);
+  const src = imgUrl(x) || fb;
+  return `<div class="ph" style="background:${col}">`
+    + `<img src="${esc(src)}" data-fb="${esc(fb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="if(!this.dataset.done){this.dataset.done=1;this.src=this.dataset.fb}else{this.remove()}">`
     + extra + `</div>`;
 }
 
@@ -346,6 +358,8 @@ function closeVoice() {
 /* ---------- événements ---------- */
 document.addEventListener('click', (e) => {
   const t = e.target;
+  const arr = t.closest('#pPrev, #pNext');
+  if (arr) { const r = $('picks'); r.scrollBy({left: (arr.id === 'pPrev' ? -1 : 1) * r.clientWidth * 0.85, behavior: 'smooth'}); return; }
   const w = t.closest('#who button'); if (w) { st.who = w.dataset.v; render(); return; }
   const d = t.closest('#day button'); if (d) { st.day = d.dataset.v; render(); return; }
   const c = t.closest('.cat-chip'); if (c) { const v = c.dataset.v; st.cats = st.cats.includes(v) ? st.cats.filter((x) => x !== v) : [...st.cats, v]; render(); return; }
