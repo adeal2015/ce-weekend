@@ -1,0 +1,55 @@
+name: design-assets-2
+on:
+  push:
+    paths: ['.github/workflows/assets2.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch
+        shell: python
+        run: |
+          import urllib.request, urllib.parse, json, os, time
+          UA = 'CeWeekendDesign/1.0 (https://github.com/adeal2015/ce-weekend; contact via github)'
+          def get(u):
+              return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': UA}), timeout=30).read()
+          for d in ('photos', 'tiles', 'posters'):
+              os.makedirs('design-assets/' + d, exist_ok=True)
+          titles = ["Marché aux puces de la porte de Vanves", "Le Grand Rex", "Jardin du Luxembourg", "Marché de Noël de Strasbourg", "Vide-grenier", "Grand Palais (Paris)", "Théâtre du Châtelet", "Parc de Sceaux", "Musée Rodin", "Malakoff (Hauts-de-Seine)", "Brocante", "Parc Georges-Brassens", "Patinoire", "Jardin d'acclimatation", "Musée d'Orsay", "Salle de cinéma"]
+          for i, t in enumerate(titles):
+              try:
+                  q = urllib.parse.urlencode({'action': 'query', 'prop': 'pageimages', 'piprop': 'thumbnail', 'pithumbsize': 1000, 'format': 'json', 'redirects': 1, 'titles': t})
+                  j = json.loads(get('https://fr.wikipedia.org/w/api.php?' + q))
+                  src = [p.get('thumbnail', {}).get('source') for p in j['query']['pages'].values()][0]
+                  if src:
+                      ext = src.rsplit('.', 1)[-1].lower()
+                      open('design-assets/photos/p%02d.%s' % (i, ext), 'wb').write(get(src))
+                      print(i, t, src)
+                  else:
+                      print(i, t, 'no image')
+              except Exception as e:
+                  print(i, t, 'ERR', e)
+              time.sleep(1)
+          for x in range(33184, 33189):
+              for y in range(22554, 22561):
+                  try:
+                      open('design-assets/tiles/16-%d-%d.png' % (x, y), 'wb').write(get('https://tile.openstreetmap.org/16/%d/%d.png' % (x, y)))
+                  except Exception as e:
+                      print('tile', x, y, e)
+                  time.sleep(0.3)
+          posters = {'lucy': 'https://fr.web.img6.acsta.net/img/37/8b/378b27edb6f6e4af9118a32aa23bce23.jpg', 'beaupere': 'https://fr.web.img3.acsta.net/img/e7/b2/e7b2d3047feb71205387d7e2b34d02a2.jpg', 'billie': 'https://fr.web.img5.acsta.net/img/e1/e2/e1e26762a29dabe9fec6d1bf189bb4fa.jpg', 'camembert': 'https://fr.web.img6.acsta.net/img/de/01/de019123ff2a620ecfc2c45bc743ab01.jpg', 'wildhorse': 'https://fr.web.img5.acsta.net/img/19/2c/192c21b88207a32bb9c1a043c51f053b.jpg'}
+          for k, u in posters.items():
+              try:
+                  open('design-assets/posters/%s.jpg' % k, 'wb').write(get(u))
+              except Exception as e:
+                  print('poster', k, e)
+      - name: commit
+        run: |
+          git config user.name "design-bot"
+          git config user.email "design-bot@users.noreply.github.com"
+          git add design-assets
+          git commit -m "Design assets" || true
+          git push
