@@ -195,17 +195,18 @@ function drawMap(r) {
     pts.push([x.lat, x.lng]);
   }
   $('mapNote').textContent = missing ? `${missing} sortie${missing > 1 ? 's' : ''} sans lieu précis (films en salles, festivals) n’apparai${missing > 1 ? 'ssent' : 't'} pas sur la carte.` : '';
+  map.invalidateSize();
   if (pts.length) {
-    const near = pts.filter(([a, b]) => km(DATA.home, {lat: a, lng: b}) < 25);
+    const near = pts.filter(([a, b]) => km(DATA.home, {lat: a, lng: b}) < 15);
     map.fitBounds(L.latLngBounds((near.length >= 3 ? near : pts).concat([[DATA.home.lat, DATA.home.lng]])), {padding: [30, 30], maxZoom: 14});
   }
 }
 function initMap() {
   if (map || typeof L === 'undefined') return;
   map = L.map('map', {zoomControl: true, scrollWheelZoom: true}).setView([48.856, 2.34], 12);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('popupopen', (e) => {
@@ -219,7 +220,7 @@ function setView(v) {
   $('vMap').setAttribute('aria-selected', isMap);
   $('listView').hidden = isMap;
   $('mapView').hidden = !isMap;
-  if (isMap) { initMap(); setTimeout(() => { map.invalidateSize(); drawMap(results()); }, 50); }
+  if (isMap) { initMap(); setTimeout(() => { map.invalidateSize(); drawMap(results()); }, 300); }
 }
 
 /* ---------- assistant ---------- */
