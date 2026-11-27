@@ -1,0 +1,22 @@
+name: design-assets-3
+on:
+  push:
+    paths: ['.github/workflows/assets3.yml']
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: tiles
+        run: |
+          mkdir -p design-assets/tiles15
+          for x in 16590 16591 16592 16593 16594 16595; do for y in 11275 11276 11277 11278 11279 11280 11281; do
+            curl -sfL -A "CeWeekendDesign/1.0 (https://github.com/adeal2015/ce-weekend)" -o design-assets/tiles15/15-$x-$y.png https://tile.openstreetmap.org/15/$x/$y.png || echo fail $x $y; sleep 0.3
+          done; done
+          git config user.name design-bot
+          git config user.email design-bot@users.noreply.github.com
+          git add design-assets
+          git commit -m "Map tiles z15" || true
+          git push
