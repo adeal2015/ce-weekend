@@ -154,3 +154,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .micbig.live{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 16px rgba(242,84,45,.08)}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:700;z-index:2000}
+.alerts{display:flex;gap:10px;overflow-x:auto;padding:14px 20px 0;scrollbar-width:none}
+.alerts::-webkit-scrollbar{display:none}
+.alerts>div{flex:none;width:78%;max-width:340px;background:#fff;border-radius:16px;padding:10px 12px;box-shadow:var(--shadow);font-size:12px;line-height:1.4;color:#3A3A3A}
+.alerts b{display:block;font-size:11px;font-weight:800;color:var(--accent-ink);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}

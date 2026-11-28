@@ -124,11 +124,12 @@ function whenTxt(e) {
 
 /* ---------- chargement ---------- */
 async function load() {
-  const [hhs, feed, shows, plans] = await Promise.all([
+  const [hhs, feed, shows, plans, prog] = await Promise.all([
     api('households?select=id,name,lat,lng,max_minutes,members,prefs&limit=1'),
     rpc('weekend_feed', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
     rpc('weekend_showtimes', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 6, p_from: W.sat, p_to: W.sun }),
-    api('plans?select=*&order=created_at.desc').catch(() => [])
+    api('plans?select=*&order=created_at.desc').catch(() => []),
+    api('programme?id=eq.1&select=payload').catch(() => [])
   ]);
   S.hh = hhs[0]; S.members = (S.hh && S.hh.members) || [];
   if (S.me >= S.members.length) S.me = 0;
@@ -136,6 +137,8 @@ async function load() {
   S.byId = new Map(S.feed.map(e => [e.id, e]));
   S.shows = (shows || []).map(s => ({ ...s, d: new Date(s.starts_at) }));
   S.plans = (plans || []).filter(p => !S.hh || p.household_id === S.hh.id);
+  const pg = prog && prog[0] && prog[0].payload;
+  S.alerts = pg && pg.weekend && pg.weekend.sam === W.sat ? { meteo: pg.meteo, transports: pg.transports } : null;
   S.loaded = true;
 }
 async function reloadPlans() { S.plans = (await api('plans?select=*&order=created_at.desc')).filter(p => p.household_id === S.hh.id); }
@@ -186,6 +189,7 @@ function viewDecouvrir() {
   return `
   <div class="top"><div><span class="kicker">Sam. ${fdate(W.sat)} et dim. ${fdate(W.sun)}</span><h1 class="h1">Ce week-end</h1></div>
     <a class="loc" href="#/profil">${ICON.pin}${esc(S.home.label)} · ${S.maxMin} min</a></div>
+  ${S.alerts ? `<div class="alerts">${S.alerts.meteo ? `<div><b>Météo</b><span>${esc(S.alerts.meteo)}</span></div>` : ''}${S.alerts.transports ? `<div><b>Transports</b><span>${esc(S.alerts.transports)}</span></div>` : ''}</div>` : ''}
   ${whoChips()}
   <div class="chips" style="padding-top:8px">${dayChips('day', S.day)}</div>
   <div class="cats">${CATS.map(([c, l, h]) => `<a class="cat" href="${h}"><img src="${CAT_IMG[c]}" alt="">${l}</a>`).join('')}</div>
