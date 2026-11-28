@@ -528,24 +528,53 @@ function dictateFallback(msg) {
   if (i) { i.focus(); }
   toast(msg || 'Utilisez le micro de votre clavier pour dicter votre question.');
 }
-function listen(btn) {
-  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R || (navigator.standalone === true)) { dictateFallback(); return; }
-  let got = false;
+/* Enregistrement de la voix, converti en WAV 16 kHz mono, puis transcrit par l'IA */
+const REC = { on: false, mr: null, chunks: [], stream: null, timer: null, btn: null };
+function wavFromBuffer(buf) {
+  const rate = 16000, src = buf.getChannelData(0), ratio = buf.sampleRate / rate, n = Math.floor(src.length / ratio);
+  const out = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, src[Math.floor(i * ratio)])); out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7FFF, true); }
+  let bin = ''; const bytes = new Uint8Array(out.buffer);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function stopRec() {
+  if (!REC.on) return;
+  REC.on = false; clearTimeout(REC.timer);
+  REC.btn && REC.btn.classList.remove('live');
+  try { REC.mr.stop(); } catch (e) { }
+}
+async function listen(btn) {
+  if (REC.on) { stopRec(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { dictateFallback(); return; }
   try {
-    const r = new R(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
-    btn && btn.classList.add('live');
-    toast('Je vous écoute…');
-    r.onresult = ev => { got = true; btn && btn.classList.remove('live'); ask(ev.results[0][0].transcript, true); };
-    r.onerror = ev => {
-      btn && btn.classList.remove('live');
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') dictateFallback('Le micro est bloqué pour ce site. Autorisez-le, ou utilisez le micro du clavier.');
-      else if (ev.error === 'no-speech') toast('Je n\'ai rien entendu. Réessayez.');
-      else dictateFallback();
-    };
-    r.onend = () => { btn && btn.classList.remove('live'); };
-    r.start();
-  } catch (e) { btn && btn.classList.remove('live'); dictateFallback(); }
+    REC.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) { dictateFallback('Le micro est bloqué. Autorisez-le dans les réglages du navigateur, ou dictez avec le clavier.'); return; }
+  REC.chunks = []; REC.btn = btn; REC.on = true;
+  btn && btn.classList.add('live');
+  toast('Je vous écoute. Touchez à nouveau le micro quand vous avez fini.');
+  REC.mr = new MediaRecorder(REC.stream);
+  REC.mr.ondataavailable = ev => { if (ev.data && ev.data.size) REC.chunks.push(ev.data); };
+  REC.mr.onstop = async () => {
+    REC.stream.getTracks().forEach(t => t.stop());
+    const blob = new Blob(REC.chunks, { type: REC.mr.mimeType || 'audio/webm' });
+    if (blob.size < 1500) { toast('Je n\'ai rien entendu. Réessayez.'); return; }
+    toast('Je transcris…');
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+      const ab = await blob.arrayBuffer();
+      const buf = await new Promise((ok, ko) => ac.decodeAudioData(ab, ok, ko));
+      const audio = wavFromBuffer(buf); try { ac.close(); } catch (e) { }
+      const r = await fetch('/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audio }) });
+      const j = r.ok ? await r.json() : null;
+      if (j && j.text) ask(j.text, true); else toast('Je n\'ai pas compris. Réessayez ou écrivez votre question.');
+    } catch (e) { dictateFallback('La transcription a échoué. Dictez avec le micro du clavier.'); }
+  };
+  REC.mr.start();
+  REC.timer = setTimeout(stopRec, 15000);
 }
 
 /* ---------- actions ---------- */
