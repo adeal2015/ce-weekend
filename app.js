@@ -14,7 +14,7 @@ const CATS = [
   ['Spectacles', 'Spectacles', '#/liste/Spectacles'], ['Marchés de Noël', 'Noël', '#/liste/Marchés de Noël'],
   ['Plein air', 'Plein air', '#/liste/Plein air'], ['Ateliers', 'Ateliers', '#/liste/Ateliers']
 ];
-const SRC_NAME = { qfap: 'Que faire à Paris', brocabrac: 'Brocabrac', videgreniers: 'vide-greniers.org' };
+const SRC_NAME = { qfap: 'Que faire à Paris', brocabrac: 'Brocabrac', videgreniers: 'vide-greniers.org', instagram: 'publication Instagram', tiktok: 'vidéo TikTok' };
 const AV_COL = ['#1A1A1A', '#F2542D', '#3D6B5A', '#7A5AA6', '#2F5FB3', '#B3262F'];
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
