@@ -412,7 +412,7 @@ function viewProfil() {
 }
 
 /* assistant */
-const SUGG = ['Un film pour toute la famille samedi après-midi ?', 'Une brocante demain matin à pied ?', 'Quoi faire s\'il pleut ?', 'J\'adore les mangas'];
+const SUGG = ['Qu\'est-ce qu\'on fait cet après-midi ?', 'Un film pour toute la famille demain ?', 'Une idée de sortie à deux ce soir', 'Fais-nous un programme pour dimanche'];
 function viewAssistant() {
   if (!S.chat.length) S.chat.push({ bot: 'Bonjour. Posez-moi une question précise sur le week-end, ou dites-moi ce qui vous passionne.' });
   return `
@@ -466,13 +466,55 @@ function answer(q) {
   const list = ranked(pool).slice(0, 3); const a = list[0];
   return { bot: `Je vous propose « ${a.title} », ${whenTxt(a).toLowerCase()}, ${travel(a.km).txt}${a.free ? ', gratuit' : ''}.` + (list[1] ? ` Ou bien « ${list[1].title} ».` : ''), list };
 }
-function ask(q) {
+function aiContext() {
+  const ms = activeMembers();
+  const pw = ms.flatMap(passionsOf);
+  const ev = ranked(S.feed.filter(e => (e.sat || e.sun) && (within(e) || (pw.length && matchPassion(e, pw))))).slice(0, 80)
+    .map(e => ({ id: e.id, titre: e.title, cat: e.category, quand: whenTxt(e), trajet: travel(e.km).txt, lieu: e.venue || e.city || '', gratuit: !!e.free, abri: e.indoor, resume: (e.summary || '').slice(0, 110) }));
+  const now = new Date();
+  const films = topFilms(null).slice(0, 24).map(f => ({
+    id: f.id, titre: f.title, genres: (f.genres || []).slice(0, 2).join(', '), duree: f.runtime || '',
+    seances: f.sessions.filter(s => s.d > now).sort((a, b) => (a.km - b.km) || (a.d - b.d)).slice(0, 6).map(s => (iso(s.d) === W.sat ? 'sam ' : 'dim ') + hhmm(s.d) + ' ' + s.version + ' ' + s.cinema + ' (' + travel(s.km).txt + ')')
+  }));
+  const ctx = {
+    maintenant: now.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }),
+    samedi: W.sat, dimanche: W.sun, depart: S.home.label, trajet_max_min: S.maxMin,
+    qui_sort: S.who === 'fam' ? 'en famille' : S.who === 'adultes' ? 'entre adultes' : 'seul (' + meName() + ')',
+    personnes: ms.map(m => ({ nom: m.name, role: m.role, aime: m.likes, passions: passionsOf(m) })),
+    meteo: S.alerts && S.alerts.meteo, transports: S.alerts && S.alerts.transports
+  };
+  return { ctx, events: ev, films };
+}
+function filmRow(f) {
+  const s = f.sessions.filter(x => x.d > new Date()).sort((a, b) => (a.km - b.km) || (a.d - b.d))[0];
+  return `<a class="row card" style="margin:0" href="#/cinema/${encodeURIComponent(f.id)}"><img class="thumb" src="${esc(f.poster || CAT_IMG['Cinéma'])}" alt="" style="object-position:top"><span class="t"><b>${esc(f.title)}</b><span>${s ? esc(s.cinema) + ' · ' + travel(s.km).txt : ''}</span></span><span class="side"><b>${s ? hhmm(s.d) : ''}</b><span class="tag">${s ? esc(s.version) : ''}</span></span></a>`;
+}
+function speak(t) { try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) { } }
+async function ask(q, voice) {
   q = (q || '').trim(); if (!q) return;
-  S.chat.push({ me: q });
-  const r = answer(q);
-  S.chat.push({ bot: r.bot, html: r.html || (r.list || []).map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('') });
+  const history = S.chat.filter(m => m.me || (m.bot && !m.wait)).slice(-6).map(m => m.me ? { role: 'user', content: m.me } : { role: 'assistant', content: m.bot });
+  S.chat.push({ me: q }); S.chat.push({ bot: 'Je regarde…', wait: true }); render();
+  window.scrollTo(0, document.body.scrollHeight);
+  let r = null;
+  try {
+    const { ctx, events, films } = aiContext();
+    const resp = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q, ctx, events, films, history }) });
+    if (resp.ok) r = await resp.json();
+  } catch (e) { r = null; }
+  S.chat.pop();
+  if (r && r.answer) {
+    const fm = new Map(filmsOf(null).map(f => [f.id, f]));
+    const html = (r.events || []).map(id => S.byId.get(String(id))).filter(Boolean).map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('')
+      + (r.films || []).map(id => fm.get(String(id))).filter(Boolean).map(filmRow).join('');
+    if (r.passions && r.passions.length && S.members[S.me]) { const m = S.members[S.me]; S.passions[m.name] = [...new Set([...passionsOf(m), ...r.passions.map(String)])].slice(0, 12); ls.set('passions', S.passions); }
+    S.chat.push({ bot: r.answer, html });
+    if (voice) speak(r.answer);
+  } else {
+    const a = answer(q);
+    S.chat.push({ bot: a.bot, html: a.html || (a.list || []).map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('') });
+    if (voice) speak(a.bot);
+  }
   render();
-  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(r.bot); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) { }
   setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
 }
 function listen(btn) {
@@ -480,7 +522,7 @@ function listen(btn) {
   if (!R) { toast('La dictée n\'est pas disponible sur ce navigateur. Écrivez votre question.'); return; }
   const r = new R(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
   btn.classList.add('live');
-  r.onresult = ev => { btn.classList.remove('live'); ask(ev.results[0][0].transcript); };
+  r.onresult = ev => { btn.classList.remove('live'); ask(ev.results[0][0].transcript, true); };
   r.onerror = () => { btn.classList.remove('live'); toast('Je n\'ai pas entendu. Réessayez.'); };
   r.onend = () => btn.classList.remove('live');
   r.start();
