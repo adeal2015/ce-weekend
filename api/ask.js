@@ -1,6 +1,6 @@
 // Assistant de l'appli : reçoit la question et les sorties du week-end, répond en français.
 // Authentification à la passerelle IA de Vercel par le jeton OIDC du projet (aucune clé stockée).
-const MODELS = ['anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5', 'google/gemini-2.5-flash', 'openai/gpt-4.1-mini', 'openai/gpt-5-mini'];
+const MODELS = ['google/gemini-2.5-flash', 'openai/gpt-4.1-mini', 'anthropic/claude-haiku-5.5', 'openai/gpt-5-mini'];
 
 const SYSTEM = `Tu es l'assistant de l'application familiale « Ce week-end », qui propose des sorties autour de chez soi (Paris et Île-de-France).
 Tu reçois : la question, le contexte (date du jour, dates du samedi et du dimanche, point de départ, qui sort, goûts et passions de chacun), une liste de SORTIES et une liste de FILMS avec leurs séances, toutes réelles et déjà triées par pertinence.
@@ -16,7 +16,7 @@ Règles :
 
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
 {"answer": "...", "events": ["id", ...], "films": ["id", ...], "passions": ["...", ...]}
-"events" et "films" : au plus 3 identifiants au total, dans l'ordre où tu les cites.`;
+"events" : les valeurs exactes du champ "id" des SORTIES que tu cites. "films" : les valeurs exactes du champ "id" des FILMS que tu cites. Au plus 3 au total, dans l'ordre où tu les cites. Ne laisse jamais ces listes vides si tu cites une sortie ou un film.`;
 
 function extractJson(txt) {
   if (!txt) return null;
@@ -49,7 +49,7 @@ module.exports = async (req, res) => {
       const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages, max_tokens: 2500, temperature: 0.4, reasoning_effort: 'low' })
+        body: JSON.stringify({ model, messages, max_tokens: 2500, temperature: 0.4, response_format: { type: 'json_object' } })
       });
       if (!r.ok) { lastErr = model + ' ' + r.status + ' ' + (await r.text()).slice(0, 200); errs.push(lastErr); continue; }
       const j = await r.json();
