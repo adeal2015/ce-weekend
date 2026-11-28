@@ -40,7 +40,7 @@ module.exports = async (req, res) => {
   const token = req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
   if (!key || !token) { res.status(401).json({ error: 'unauthorized' }); return; }
   const horizon = new Date(Date.now() + 16 * 864e5).toISOString();
-  const q = `events?select=id,title,tags,venue_name,summary,description&source=eq.qfap&curated=is.null&start_at=lte.${horizon}&order=start_at.asc&limit=120`;
+  const q = `events?select=id,title,tags,venue_name,summary,description&source=eq.qfap&curated->>q=is.null&start_at=lte.${horizon}&order=start_at.asc&limit=120`;
   const r = await fetch(SB + '/rest/v1/' + q, { headers: H });
   const rows = r.ok ? await r.json() : [];
   if (!rows.length) { res.status(200).json({ done: 0, left: 0 }); return; }
