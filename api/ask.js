@@ -1,6 +1,6 @@
 // Assistant de l'appli : reçoit la question et les sorties du week-end, répond en français.
 // Authentification à la passerelle IA de Vercel par le jeton OIDC du projet (aucune clé stockée).
-const MODELS = ['google/gemini-2.5-flash', 'openai/gpt-4.1-mini', 'anthropic/claude-haiku-5.5', 'openai/gpt-5-mini'];
+const MODELS = ['google/gemini-2.5-flash-lite', 'openai/gpt-4.1-mini', 'google/gemini-2.5-flash'];
 
 const SYSTEM = `Tu es l'assistant de l'application familiale « Ce week-end », qui propose des sorties autour de chez soi (Paris et Île-de-France).
 Tu reçois : la question, le contexte (date du jour, dates du samedi et du dimanche, point de départ, qui sort, goûts et passions de chacun), une liste de SORTIES et une liste de FILMS avec leurs séances, toutes réelles et déjà triées par pertinence.
@@ -20,6 +20,7 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
 
 function extractJson(txt) {
   if (!txt) return null;
+  txt = String(txt).replace(/^```(?:json)?/i, '').replace(/```\s*$/, '');
   const s = txt.indexOf('{'), e = txt.lastIndexOf('}');
   if (s < 0 || e <= s) return null;
   try { return JSON.parse(txt.slice(s, e + 1)); } catch (err) { return null; }
@@ -54,7 +55,8 @@ module.exports = async (req, res) => {
       if (!r.ok) { lastErr = model + ' ' + r.status + ' ' + (await r.text()).slice(0, 200); errs.push(lastErr); continue; }
       const j = await r.json();
       const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-      const out = extractJson(txt) || { answer: String(txt || '').trim(), events: [], films: [], passions: [] };
+      let out = extractJson(txt);
+      if (!out) { const m = String(txt || '').match(/"answer"\s*:\s*"((?:[^"\\]|\\.)*)/); out = { answer: m ? m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : (String(txt || '').trim().startsWith('{') ? '' : String(txt || '').trim()), events: [], films: [], passions: [] }; }
       out.answer = String(out.answer || '').replace(/—/g, ',');
       res.status(200).json({ ...out, model });
       return;
