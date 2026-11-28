@@ -180,10 +180,10 @@ function viewDecouvrir() {
   const r = ranked(pool);
   const heroC = r.find(e => why(e) && !/^(Ateliers|Conférences|Autres)$/.test(e.category)) || r[0];
   const nearDay = W.today === W.sun ? 'sun' : 'sat';
-  const near = ranked(S.feed.filter(e => onDay(e, nearDay) && travel(e.km).walk && e.id !== (heroC && heroC.id))).slice(0, 5);
+  const near = ranked(S.feed.filter(e => onDay(e, nearDay) && travel(e.km).walk && e.id !== (heroC && heroC.id))).slice(0, 3);
   const pw = activeMembers().flatMap(passionsOf);
   const pass = pw.length ? ranked(S.feed.filter(e => onDay(e, S.day) && matchPassion(e, pw))).slice(0, 8) : [];
-  const films = topFilms(S.day === 'all' ? null : S.day).slice(0, 8);
+  const films = topFilms(null).slice(0, 8);
   const byCat = c => ranked(pool.filter(e => e.category === c)).slice(0, 8);
   const rail = (list) => `<div class="rail">${list.map(e => `<a href="#/e/${encodeURIComponent(e.id)}"><img src="${esc(imgOf(e))}" alt="" loading="lazy" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'"><b>${esc(e.title)}</b><span>${esc(travel(e.km).txt)}</span></a>`).join('')}</div>`;
   return `
@@ -191,7 +191,6 @@ function viewDecouvrir() {
     <a class="loc" href="#/profil">${ICON.pin}${esc(S.home.label)} · ${S.maxMin} min</a></div>
   ${S.alerts ? `<div class="alerts">${S.alerts.meteo ? `<div><b>Météo</b><span>${esc(S.alerts.meteo)}</span></div>` : ''}${S.alerts.transports ? `<div><b>Transports</b><span>${esc(S.alerts.transports)}</span></div>` : ''}</div>` : ''}
   ${whoChips()}
-  <div class="chips" style="padding-top:8px">${dayChips('day', S.day)}</div>
   <div class="cats">${CATS.map(([c, l, h]) => `<a class="cat" href="${h}"><img src="${CAT_IMG[c]}" alt="">${l}</a>`).join('')}</div>
   ${heroC ? `<a class="hero" href="#/e/${encodeURIComponent(heroC.id)}"><img src="${esc(imgOf(heroC))}" alt="" onerror="this.src='${CAT_IMG[heroC.category] || CAT_IMG.Autres}'">
     <span class="badge">Le coup de cœur</span>
@@ -202,8 +201,7 @@ function viewDecouvrir() {
   ${near.map((e, i) => rowHTML(e, i + 1, (e.venue || e.city || '') + ' · ' + travel(e.km).txt)).join('') || '<p class="empty">Rien à pied ce jour-là.</p>'}
   ${films.length ? `<div class="sec"><b class="h2">Au cinéma près de chez vous</b><a href="#/cinema">Toutes les séances</a></div>
     <div class="rail posters">${films.map(f => `<a href="#/cinema/${encodeURIComponent(f.id)}"><img src="${esc(f.poster || CAT_IMG['Cinéma'])}" alt="Affiche ${esc(f.title)}" loading="lazy"><b>${esc(f.title)}</b><span>${esc(f.near.cinema.replace(/^Cinéma /, ''))}</span></a>`).join('')}</div>` : ''}
-  ${['Chiner', 'Expos', 'Spectacles', 'Marchés de Noël', 'Plein air'].map(c => { const l = byCat(c); return l.length ? `<div class="sec"><b class="h2">${c === 'Chiner' ? 'Brocantes et puces' : c}</b><a href="#/liste/${encodeURIComponent(c)}">Tout voir</a></div>${rail(l)}` : ''; }).join('')}
-  <p class="small" style="margin:24px 20px">${S.feed.length} sorties et ${new Set(S.shows.map(s => s.movie_id)).size} films autour de vous ce week-end. Sources : Que faire à Paris, Brocabrac, vide-greniers.org, AlloCiné.</p>`;
+  <a class="more" href="#/carte">Voir les ${S.feed.length} sorties du week-end sur la carte</a>`;
 }
 
 function viewListe(cat) {
