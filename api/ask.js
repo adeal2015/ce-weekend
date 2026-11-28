@@ -1,6 +1,6 @@
 // Assistant de l'appli : reçoit la question et les sorties du week-end, répond en français.
 // Authentification à la passerelle IA de Vercel par le jeton OIDC du projet (aucune clé stockée).
-const MODELS = ['anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5', 'openai/gpt-5-mini', 'google/gemini-2.5-flash'];
+const MODELS = ['anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5', 'google/gemini-2.5-flash', 'openai/gpt-4.1-mini', 'openai/gpt-5-mini'];
 
 const SYSTEM = `Tu es l'assistant de l'application familiale « Ce week-end », qui propose des sorties autour de chez soi (Paris et Île-de-France).
 Tu reçois : la question, le contexte (date du jour, dates du samedi et du dimanche, point de départ, qui sort, goûts et passions de chacun), une liste de SORTIES et une liste de FILMS avec leurs séances, toutes réelles et déjà triées par pertinence.
@@ -42,14 +42,16 @@ module.exports = async (req, res) => {
     { role: 'user', content: q }
   ];
   let lastErr = '';
-  for (const model of MODELS) {
+  const errs = [];
+  const list = Array.isArray(body.models) && body.models.length ? body.models.slice(0, 6) : MODELS;
+  for (const model of list) {
     try {
       const r = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages, max_tokens: 500, temperature: 0.4 })
+        body: JSON.stringify({ model, messages, max_tokens: 2500, temperature: 0.4, reasoning_effort: 'low' })
       });
-      if (!r.ok) { lastErr = model + ' ' + r.status + ' ' + (await r.text()).slice(0, 300); continue; }
+      if (!r.ok) { lastErr = model + ' ' + r.status + ' ' + (await r.text()).slice(0, 200); errs.push(lastErr); continue; }
       const j = await r.json();
       const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       const out = extractJson(txt) || { answer: String(txt || '').trim(), events: [], films: [], passions: [] };
@@ -58,5 +60,5 @@ module.exports = async (req, res) => {
       return;
     } catch (e) { lastErr = model + ' ' + e.message; }
   }
-  res.status(502).json({ error: 'gateway', detail: lastErr });
+  res.status(502).json({ error: 'gateway', detail: lastErr, errs });
 };
