@@ -146,6 +146,7 @@ async function load() {
   const pg = prog && prog[0] && prog[0].payload;
   S.alerts = pg && pg.weekend && pg.weekend.sam === W.sat ? { meteo: pg.meteo, transports: pg.transports } : null;
   S.loaded = true;
+  if (S.hh) rpc('touch_household', { p_id: S.hh.id }).catch(() => { });
 }
 async function reloadPlans() { S.plans = (await api('plans?select=*&order=created_at.desc')).filter(p => p.household_id === S.hh.id); }
 
@@ -410,10 +411,10 @@ function viewProfil() {
     ${S.home.label !== 'Malakoff' ? '<div class="lineitem"><span><b>Revenir à la maison</b><span>Malakoff</span></span><button class="vote" data-act="homeback">Malakoff</button></div>' : ''}
   </div>
   <div class="pcard" style="padding:4px 14px">${S.members.map((x, i) => `<div class="lineitem" style="justify-content:flex-start"><span class="av" style="background:${AV_COL[i % AV_COL.length]}">${esc(x.name.split(' ').map(w => w[0]).join('').slice(0, 2))}</span><span style="flex:1"><b>${esc(x.name)}</b><span>${esc([...(x.likes || []), ...passionsOf(x)].join(', '))}</span></span></div>`).join('')}</div>
-  <div class="pcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:800">Nos comptes de proximité</b><span class="small">Instagram</span></div>
-    <p class="small" style="margin:6px 0 0;line-height:1.45">Les comptes de votre ville, de votre théâtre ou de vos lieux préférés. L'appli y repère les sorties annoncées.</p>
+  <div class="pcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:800">Nos comptes de proximité</b><span class="small">${(S.socials || []).length} sur 3</span></div>
+    <p class="small" style="margin:6px 0 0;line-height:1.45">Jusqu'à 3 comptes Instagram : votre ville, votre théâtre, un lieu que vous aimez. L'appli y repère les sorties annoncées. Pour en changer, retirez-en un.</p>
     <div class="tags">${(S.socials || []).map(a => `<button class="ptag hot" data-act="unsocial" data-v="${esc(a.id)}">@${esc(a.handle)} ×</button>`).join('') || '<span class="small">Aucun pour l\'instant.</span>'}</div>
-    <div class="field"><input id="newsocial" placeholder="Nom du compte, ex. ville_de_montrouge" aria-label="Ajouter un compte Instagram" autocapitalize="off" autocorrect="off"><button class="vote on" data-act="addsocial">Ajouter</button></div></div>
+    ${(S.socials || []).length >= 3 ? '' : `<div class="field"><input id="newsocial" placeholder="Nom du compte, ex. ville_de_montrouge" aria-label="Ajouter un compte Instagram" autocapitalize="off" autocorrect="off"><button class="vote on" data-act="addsocial">Ajouter</button></div>`}</div>
   <div class="tags" style="margin:12px 20px 0">${Object.entries((S.hh && S.hh.prefs) || {}).filter(([k]) => k !== 'defaut_qui').map(([k, v]) => `<span class="ptag" style="background:#fff">${esc(k === 'foule' ? 'Foule : ' + v : k === 'budget' ? 'Budget ' + v : v)}</span>`).join('')}</div>`;
   return `
   <div class="top"><div><span class="kicker">Profil</span><h1 class="h1">${S.profTab === 'moi' ? 'Mon profil' : 'Notre foyer'}</h1></div></div>
@@ -629,7 +630,7 @@ document.addEventListener('click', async ev => {
     case 'unpass': { const m = S.members[S.me]; S.passions[m.name] = passionsOf(m).filter(x => x !== v); ls.set('passions', S.passions); break; }
     case 'geo': if (!navigator.geolocation) { toast('Position indisponible'); return; } navigator.geolocation.getCurrentPosition(async p => { S.home = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Ma position' }; ls.set('home', S.home); await load(); render(); toast('Départ : votre position'); }, () => toast('Position refusée')); return;
     case 'homeback': S.home = { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }; ls.set('home', S.home); await load(); break;
-    case 'addsocial': { const i = document.getElementById('newsocial'); const h = (i.value || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '').toLowerCase(); if (!/^[a-z0-9._]{2,30}$/.test(h)) { toast('Nom de compte invalide'); return; } try { await api('social_accounts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ platform: 'instagram', handle: h, label: '@' + h, domaine: 'sorties', themes: ['local'], household_id: S.hh.id, active: true }) }); toast('Compte ajouté'); } catch (e) { toast('Déjà présent ou impossible à ajouter'); } S.socials = (await api('social_accounts?select=id,platform,handle,label,household_id&household_id=eq.' + S.hh.id + '&order=handle')) || []; break; }
+    case 'addsocial': { const i = document.getElementById('newsocial'); const h = (i.value || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '').toLowerCase(); if (!/^[a-z0-9._]{2,30}$/.test(h)) { toast('Nom de compte invalide'); return; } if ((S.socials || []).length >= 3) { toast('3 comptes au maximum. Retirez-en un.'); return; } try { await api('social_accounts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ platform: 'instagram', handle: h, label: '@' + h, domaine: 'sorties', themes: ['local'], household_id: S.hh.id, active: true }) }); toast('Compte ajouté'); } catch (e) { toast(/limite_comptes/.test(String(e)) ? '3 comptes au maximum. Retirez-en un.' : 'Déjà présent ou impossible à ajouter'); } S.socials = (await api('social_accounts?select=id,platform,handle,label,household_id&household_id=eq.' + S.hh.id + '&order=handle')) || []; break; }
     case 'unsocial': await api('social_accounts?id=eq.' + v, { method: 'DELETE' }).catch(() => { }); S.socials = (S.socials || []).filter(a => a.id !== v); break;
     case 'sugg': ask(v); return;
     case 'listen': listen(el); return;
