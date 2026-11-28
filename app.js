@@ -455,7 +455,7 @@ function viewConnexion(intro, bare) {
   const err = A.err ? `<p class="small" style="color:#B3262F;margin-top:10px">${esc(A.err)}</p>` : '';
   let body;
   if (A.step === 'code') body = `
-    <p class="small" style="line-height:1.5">Un code vient de partir vers <b>${esc(A.email)}</b>. Il arrive en général en moins d'une minute. Pensez aux indésirables.</p>
+    <p class="small" style="line-height:1.5">Un mail vient de partir vers <b>${esc(A.email)}</b>. Il arrive en général en moins d'une minute. Pensez aux indésirables. Tapez le code qu'il contient, ou touchez simplement le lien.</p>
     <div class="field"><input id="authcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code reçu par mail" aria-label="Code reçu par mail"><button class="vote on" data-act="verifycode">Valider</button></div>
     ${err}
     <div style="display:flex;gap:14px;margin-top:12px"><button class="linkbtn" data-act="sendcode">Renvoyer un code</button><button class="linkbtn" data-act="authstep" data-v="email">Changer d'adresse</button></div>`;
