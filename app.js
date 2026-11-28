@@ -26,7 +26,7 @@ const ls = {
 };
 const S = {
   hh: null, members: [], feed: [], shows: [], plans: [], byId: new Map(),
-  home: ls.get('home', { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }),
+  home: ls.get('home', null), acct: null, auth: { step: 'email', email: ls.get('email', ''), err: '' }, inv: null,
   me: ls.get('me', 0), who: ls.get('who', 'fam'), day: 'all', maxMin: ls.get('maxMin', 30),
   passions: ls.get('passions', {}), solo: ls.get('solo', true),
   film: null, cineDay: null, vo: false, mapDay: null, mapWalk: true, mapFree: false,
@@ -64,8 +64,48 @@ function travel(km) {
 const kmTxt = km => km < 1 ? Math.round(km * 1000 / 10) * 10 + ' m' : String(km.toFixed(1)).replace('.', ',') + ' km';
 const imgOf = e => e.image || CAT_IMG[e.category] || CAT_IMG.Autres;
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+/* ---------- compte ---------- */
+const AUTH = SB + '/auth/v1';
+let SESSION = ls.get('session', null), REFRESHING = null;
+function saveSession(x) {
+  SESSION = x ? { access_token: x.access_token, refresh_token: x.refresh_token, expires_at: x.expires_at || (Math.floor(Date.now() / 1000) + (+x.expires_in || 3600)), email: (x.user && x.user.email) || (SESSION && SESSION.email) || '' } : null;
+  ls.set('session', SESSION);
+}
+async function authCall(path, body, tok, method = 'POST') {
+  const r = await fetch(AUTH + path, { method, headers: { apikey: KEY, 'Content-Type': 'application/json', ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
+  if (!r.ok) { const er = new Error((j && (j.msg || j.error_description || j.message)) || ('erreur ' + r.status)); er.code = j && (j.error_code || j.code || j.error); er.status = r.status; throw er; }
+  return j;
+}
+async function token() {
+  if (!SESSION) return null;
+  if (SESSION.expires_at - 60 > Date.now() / 1000) return SESSION.access_token;
+  REFRESHING = REFRESHING || authCall('/token?grant_type=refresh_token', { refresh_token: SESSION.refresh_token })
+    .then(saveSession).catch(e => { if (e.status === 400 || e.status === 401 || e.status === 403) saveSession(null); }).finally(() => { REFRESHING = null; });
+  await REFRESHING;
+  return SESSION ? SESSION.access_token : null;
+}
+(function fromLink() {
+  const h = location.hash;
+  if (/access_token=/.test(h)) {
+    const q = new URLSearchParams(h.replace(/^#\/?/, ''));
+    saveSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: q.get('expires_in') });
+    history.replaceState(null, '', location.pathname + '#/profil');
+  }
+})();
+const authMsg = e => {
+  const c = String(e.code || '') + ' ' + String(e.message || '');
+  if (/rate|429|seconds|over_email/i.test(c) || e.status === 429) return 'Trop de demandes. Patientez une minute puis réessayez.';
+  if (/expired|invalid|otp/i.test(c)) return 'Code incorrect ou expiré. Vérifiez-le ou demandez-en un nouveau.';
+  if (/not_authorized|not authorized/i.test(c)) return 'Les mails ne peuvent pas encore être envoyés à cette adresse. Réglage en cours.';
+  if (/credentials/i.test(c)) return 'Mail ou mot de passe incorrect.';
+  if (/weak|short|characters/i.test(c)) return 'Mot de passe trop court : 8 caractères au moins.';
+  return 'Un souci est survenu. Réessayez dans un instant.';
+};
+const homeOf = () => S.hh ? { lat: S.hh.lat, lng: S.hh.lng, label: S.hh.home_label || 'Maison' } : { lat: 48.8589, lng: 2.3470, label: 'Paris centre' };
 async function api(path, opt = {}) {
-  const r = await fetch(SB + '/rest/v1/' + path, { ...opt, headers: { ...HDR, ...(opt.headers || {}) } });
+  const tok = await token();
+  const r = await fetch(SB + '/rest/v1/' + path, { ...opt, headers: { ...HDR, ...(tok ? { Authorization: 'Bearer ' + tok } : {}), ...(opt.headers || {}) } });
   if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 200));
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
@@ -78,7 +118,13 @@ function activeMembers() {
   if (S.who === 'adultes') return S.members.filter(m => /parent|adulte/i.test(m.role || ''));
   return S.members;
 }
-const passionsOf = m => S.passions[m.name] || [];
+const passionsOf = m => (m && (m.passions || S.passions[m.name])) || [];
+function savePassions(idx, list) {
+  const m = S.members[idx]; if (!m) return;
+  list = [...new Set(list.map(String))].slice(0, 20);
+  if (S.hh) { m.passions = list; rpc('set_passions', { p_idx: idx, p_passions: list }).catch(() => toast('Enregistrement impossible pour l\'instant')); }
+  else { S.passions[m.name] = list; ls.set('passions', S.passions); }
+}
 const likeCat = c => (c === 'Lumières' ? 'Marchés de Noël' : c === 'Concerts' ? 'Spectacles' : c);
 function matchPassion(e, words) {
   const txt = norm(e.title + ' ' + (e.summary || ''));
@@ -128,16 +174,26 @@ function whenTxt(e) {
 
 /* ---------- chargement ---------- */
 async function load() {
+  S.acct = null;
+  if (await token()) {
+    try { S.acct = await rpc('my_account', {}); }
+    catch (e) { if (/\b401\b|JWT/i.test(e.message)) saveSession(null); }
+    if (SESSION && !SESSION.email) authCall('/user', null, SESSION.access_token, 'GET').then(u => { SESSION.email = u.email; ls.set('session', SESSION); }).catch(() => { });
+  }
+  const H = S.acct && S.acct.household;
+  if (!S.home) S.home = H ? { lat: H.lat, lng: H.lng, label: H.home_label || 'Maison' } : { lat: 48.8589, lng: 2.3470, label: 'Paris centre' };
   const [hhs, feed, shows, plans, prog, socials] = await Promise.all([
-    api('households?select=id,name,lat,lng,max_minutes,members,prefs&limit=1'),
+    Promise.resolve(H ? [H] : []),
     rpc('weekend_feed2', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
     rpc('weekend_showtimes', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 6, p_from: W.sat, p_to: W.sun }),
-    api('plans?select=*&order=created_at.desc').catch(() => []),
+    H ? api('plans?select=*&household_id=eq.' + H.id + '&order=created_at.desc').catch(() => []) : [],
     api('programme?id=eq.1&select=payload').catch(() => []),
-    api('social_accounts?select=id,platform,handle,label,household_id&household_id=not.is.null&order=handle').catch(() => [])
+    H ? api('social_accounts?select=id,platform,handle,label,household_id&household_id=eq.' + H.id + '&order=handle').catch(() => []) : []
   ]);
-  S.hh = hhs[0]; S.members = (S.hh && S.hh.members) || [];
+  S.hh = hhs[0] || null; S.members = (S.hh && S.hh.members) || [];
+  if (S.acct && S.acct.member_idx != null) S.me = S.acct.member_idx;
   if (S.me >= S.members.length) S.me = 0;
+  if (S.hh) S.members.forEach((m, i) => { if (!m.passions && S.passions[m.name] && S.passions[m.name].length) savePassions(i, S.passions[m.name]); });
   S.feed = (feed || []).map(e => ({ ...e, title: clean(e.title), summary: clean(e.summary) }));
   S.byId = new Map(S.feed.map(e => [e.id, e]));
   S.shows = (shows || []).map(s => ({ ...s, d: new Date(s.starts_at) }));
@@ -148,7 +204,7 @@ async function load() {
   S.loaded = true;
   if (S.hh) rpc('touch_household', { p_id: S.hh.id }).catch(() => { });
 }
-async function reloadPlans() { S.plans = (await api('plans?select=*&order=created_at.desc')).filter(p => p.household_id === S.hh.id); }
+async function reloadPlans() { if (!S.hh) { S.plans = []; return; } S.plans = (await api('plans?select=*&household_id=eq.' + S.hh.id + '&order=created_at.desc')) || []; }
 
 /* ---------- composants ---------- */
 const ICON = {
@@ -174,6 +230,7 @@ function cardRowHTML(e, right) {
     <span class="side"><b>${esc(right || (t.walk ? t.min + ' min' : ''))}</b><span class="tag">${esc(e.free ? 'Gratuit' : e.category)}</span></span></a>`;
 }
 function whoChips() {
+  if (!S.members.length) return '';
   return `<div class="chips">${[['fam', 'En famille'], ['adultes', 'Entre adultes'], ['seul', 'Seul']].map(([k, l]) => `<button class="pill ${S.who === k ? 'on' : ''}" data-act="who" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 function dayChips(act, cur, withAll = true) {
@@ -336,6 +393,9 @@ function initMap() {
 /* nos sorties et programme */
 function votesOf(p) { return Object.values(p.votes || {}).filter(Boolean).length; }
 function viewSorties() {
+  if (!S.hh) return `<div class="top"><div><span class="kicker">Nos sorties</span><h1 class="h1">Nos sorties</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px;line-height:1.5">Gardez vos idées, votez en famille et recevez une journée toute faite. Il suffit d'un compte.</p>
+  <div class="pcard"><a class="btn primary" style="width:100%" href="#/profil">Se connecter</a></div>`;
   const list = S.plans.slice().sort((a, b) => votesOf(b) - votesOf(a));
   const n = S.members.length || 1;
   return `
@@ -388,8 +448,78 @@ function viewProgramme(day) {
   </div>`;
 }
 
+
+/* compte : connexion, foyer, invitation */
+function viewConnexion(intro, bare) {
+  const A = S.auth;
+  const err = A.err ? `<p class="small" style="color:#B3262F;margin-top:10px">${esc(A.err)}</p>` : '';
+  let body;
+  if (A.step === 'code') body = `
+    <p class="small" style="line-height:1.5">Un code vient de partir vers <b>${esc(A.email)}</b>. Il arrive en général en moins d'une minute. Pensez aux indésirables.</p>
+    <div class="field"><input id="authcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code reçu par mail" aria-label="Code reçu par mail"><button class="vote on" data-act="verifycode">Valider</button></div>
+    ${err}
+    <div style="display:flex;gap:14px;margin-top:12px"><button class="linkbtn" data-act="sendcode">Renvoyer un code</button><button class="linkbtn" data-act="authstep" data-v="email">Changer d'adresse</button></div>`;
+  else if (A.step === 'pwd') body = `
+    <div class="field"><input id="authmail" type="email" autocomplete="email" placeholder="votre@mail.fr" value="${esc(A.email)}" aria-label="Adresse mail"></div>
+    <div class="field"><input id="authpass" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe"><button class="vote on" data-act="pwdlogin">Entrer</button></div>
+    ${err}
+    <div style="margin-top:12px"><button class="linkbtn" data-act="authstep" data-v="email">Recevoir un code plutôt</button></div>`;
+  else body = `
+    <p class="small" style="line-height:1.5">Entrez votre mail. Vous recevez un code à taper ici. Pas de mot de passe à retenir.</p>
+    <div class="field"><input id="authmail" type="email" autocomplete="email" placeholder="votre@mail.fr" value="${esc(A.email)}" aria-label="Adresse mail"><button class="vote on" data-act="sendcode">Recevoir un code</button></div>
+    ${err}
+    <div style="margin-top:12px"><button class="linkbtn" data-act="authstep" data-v="pwd">J'ai un mot de passe</button></div>`;
+  if (bare) return `<div class="pcard">${body}</div>`;
+  return `
+  <div class="top"><div><span class="kicker">Mon compte</span><h1 class="h1">Se connecter</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px;line-height:1.5">${intro || 'Vos passions, vos votes et vos sorties vous suivent sur tous vos appareils.'}</p>
+  <div class="pcard">${body}</div>`;
+}
+function viewNouveauFoyer() {
+  return `
+  <div class="top"><div><span class="kicker">Bienvenue</span><h1 class="h1">Votre foyer</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px;line-height:1.5">Vous avez reçu un lien d'invitation ? Ouvrez-le pour rejoindre votre foyer. Sinon, créez le vôtre ici.</p>
+  <div class="pcard">
+    <div class="field"><input id="nfme" placeholder="Votre prénom" aria-label="Votre prénom" autocomplete="given-name"></div>
+    <div class="field"><input id="nfname" placeholder="Nom du foyer, ex. Famille Martin" aria-label="Nom du foyer"></div>
+    <div class="lineitem"><span><b>Point de départ</b><span>${esc(S.home.label)}</span></span><button class="vote" data-act="geo">Ma position</button></div>
+    <button class="btn primary" style="margin-top:12px;width:100%" data-act="mkfoyer">Créer notre foyer</button></div>
+  <div style="margin:14px 20px"><button class="linkbtn" data-act="logout">Se déconnecter</button></div>`;
+}
+function viewQui() {
+  return `
+  <div class="top"><div><span class="kicker">${esc(S.hh.name)}</span><h1 class="h1">Qui êtes-vous ?</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px">Choisissez votre nom. Vos passions et vos votes seront les vôtres.</p>
+  <div class="pcard"><div class="tags">${S.members.map((x, i) => `<button class="ptag" data-act="iam" data-v="${i}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="field" style="margin-top:12px"><input id="newme" placeholder="Je ne suis pas dans la liste : mon prénom" aria-label="Votre prénom"><button class="vote on" data-act="iamnew">Ajouter</button></div></div>`;
+}
+function viewRejoindre(tok) {
+  if (!S.inv || S.inv.token !== tok) {
+    S.inv = { token: tok, info: undefined };
+    ls.set('invite', tok);
+    rpc('invite_info', { p_token: tok }).then(i => { S.inv.info = i || null; render(); }).catch(() => { S.inv.info = null; render(); });
+  }
+  const I = S.inv.info;
+  if (I === undefined) return '<p class="empty">Un instant…</p>';
+  if (!I) return `<div class="top"><div><span class="kicker">Invitation</span><h1 class="h1">Lien expiré</h1></div></div><p class="small" style="margin:6px 20px">Ce lien n'est plus valable. Demandez-en un nouveau à un membre de votre foyer.</p>`;
+  const head = `<div class="top"><div><span class="kicker">Invitation</span><h1 class="h1">${esc(I.name)}</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px;line-height:1.5">Vous êtes invité à rejoindre ce foyer${I.members && I.members.length ? ' : ' + esc(I.members.join(', ')) : ''}.</p>`;
+  if (!SESSION) return head + viewConnexion('', true);
+  return head + `<div class="pcard"><button class="btn primary" style="width:100%" data-act="join">Rejoindre ${esc(I.name)}</button></div>`;
+}
+async function afterLogin() {
+  const tok = ls.get('invite', null);
+  if (tok) { try { await rpc('join_household', { p_token: tok }); toast('Bienvenue dans le foyer'); } catch (e) { toast('Invitation expirée'); } ls.set('invite', null); S.inv = null; }
+  S.home = null; ls.set('home', null);
+  await load();
+  location.hash = '#/profil'; render();
+}
+
 /* profil */
 function viewProfil() {
+  if (!SESSION) return viewConnexion();
+  if (!S.hh) return viewNouveauFoyer();
+  if (S.acct && S.acct.member_idx == null) return viewQui();
   const m = S.members[S.me] || { name: 'Moi', likes: [] };
   const pw = passionsOf(m);
   const moi = `
@@ -404,13 +534,21 @@ function viewProfil() {
     <div class="lineitem"><span><b>Trajet habituel</b><span>Au-delà, seules vos passions remontent</span></span><b>${S.maxMin} min</b></div>
     <input type="range" min="10" max="60" step="5" value="${S.maxMin}" data-act="maxmin" aria-label="Trajet maximum" style="margin:4px 0 8px">
     <div class="lineitem"><span><b>Quand je sors seul</b><span>Mes goûts passent avant ceux du foyer</span></span><button class="switch ${S.solo ? 'on' : ''}" data-act="solo" aria-label="Mes goûts d'abord quand je sors seul"></button></div>
-  </div>`;
+  </div>
+  <div class="pcard"><b style="font-size:16px;font-weight:800">Mon compte</b>
+    <p class="small" style="margin:6px 0 0">${esc((SESSION && SESSION.email) || '')}</p>
+    <p class="small" style="margin:10px 0 0;line-height:1.45">Mot de passe facultatif, pour se connecter sans attendre de code.</p>
+    <div class="field"><input id="newpwd" type="password" autocomplete="new-password" placeholder="8 caractères au moins" aria-label="Nouveau mot de passe"><button class="vote on" data-act="setpwd">Enregistrer</button></div>
+    <button class="linkbtn" style="margin-top:12px" data-act="logout">Se déconnecter</button></div>`;
   const foyer = `
   <div class="pcard" style="padding:4px 14px">
     <div class="lineitem"><span><b>Point de départ</b><span>${esc(S.home.label)}</span></span><button class="vote" data-act="geo">Ma position</button></div>
-    ${S.home.label !== 'Malakoff' ? '<div class="lineitem"><span><b>Revenir à la maison</b><span>Malakoff</span></span><button class="vote" data-act="homeback">Malakoff</button></div>' : ''}
+    ${S.hh && (S.home.lat !== S.hh.lat || S.home.lng !== S.hh.lng) ? `<div class="lineitem"><span><b>Revenir à la maison</b><span>${esc(homeOf().label)}</span></span><button class="vote" data-act="homeback">Maison</button></div>` : ''}
   </div>
   <div class="pcard" style="padding:4px 14px">${S.members.map((x, i) => `<div class="lineitem" style="justify-content:flex-start"><span class="av" style="background:${AV_COL[i % AV_COL.length]}">${esc(x.name.split(' ').map(w => w[0]).join('').slice(0, 2))}</span><span style="flex:1"><b>${esc(x.name)}</b><span>${esc([...(x.likes || []), ...passionsOf(x)].join(', '))}</span></span></div>`).join('')}</div>
+  <div class="pcard"><b style="font-size:16px;font-weight:800">Inviter quelqu'un</b>
+    <p class="small" style="margin:6px 0 0;line-height:1.45">Envoyez ce lien à un membre de la famille. Il se connecte avec son mail et rejoint le foyer. Le lien reste valable 14 jours.</p>
+    <button class="btn primary" style="margin-top:12px;width:100%" data-act="invite">Envoyer une invitation</button></div>
   <div class="pcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:800">Nos comptes de proximité</b><span class="small">${(S.socials || []).length} sur 3</span></div>
     <p class="small" style="margin:6px 0 0;line-height:1.45">Jusqu'à 3 comptes Instagram : votre ville, votre théâtre, un lieu que vous aimez. L'appli y repère les sorties annoncées. Pour en changer, retirez-en un.</p>
     <div class="tags">${(S.socials || []).map(a => `<button class="ptag hot" data-act="unsocial" data-v="${esc(a.id)}">@${esc(a.handle)} ×</button>`).join('') || '<span class="small">Aucun pour l\'instant.</span>'}</div>
@@ -440,7 +578,7 @@ function answer(q) {
   const pm = n.match(/(?:j'?\s?adore|j'?\s?aime|ma passion c'?est|je suis fan de|je kiffe)\s+(.+)/);
   if (pm) {
     const words = pm[1].replace(/\b(les|la|le|l'|des|du|de|surtout|beaucoup|vraiment)\b/g, ' ').split(/,| et |\.|!/).map(s => s.trim()).filter(s => s.length > 2).slice(0, 4);
-    const m = S.members[S.me]; if (m && words.length) { const cur = new Set(passionsOf(m)); words.forEach(w => cur.add(w)); S.passions[m.name] = [...cur]; ls.set('passions', S.passions); }
+    const m = S.members[S.me]; if (m && words.length) { const cur = new Set(passionsOf(m)); words.forEach(w => cur.add(w)); savePassions(S.me, [...cur]); }
     const found = S.feed.filter(e => matchPassion(e, words));
     return { bot: `Noté pour ${meName()} : ${words.join(', ')}. Je le chercherai dans toutes les sources, même loin.` + (found.length ? ` Ce week-end, j'ai déjà trouvé ${found.length} sortie${found.length > 1 ? 's' : ''}.` : ' Rien ce week-end pour l\'instant, je vous le signalerai.'), list: found.slice(0, 3) };
   }
@@ -523,7 +661,7 @@ async function ask(q, voice) {
       fls = [...fm.values()].filter(f => f.title.length > 3 && na.includes(norm(f.title))).slice(0, 3 - evs.length);
     }
     const html = evs.map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('') + fls.map(filmRow).join('');
-    if (r.passions && r.passions.length && S.members[S.me]) { const m = S.members[S.me]; S.passions[m.name] = [...new Set([...passionsOf(m), ...r.passions.map(String)])].slice(0, 12); ls.set('passions', S.passions); }
+    if (r.passions && r.passions.length && S.members[S.me]) { const m = S.members[S.me]; savePassions(S.me, [...passionsOf(m), ...r.passions.map(String)].slice(0, 12)); }
     S.chat.push({ bot: r.answer, html });
     if (voice) speak(r.answer);
   } else {
@@ -589,13 +727,15 @@ async function listen(btn) {
 }
 
 /* ---------- actions ---------- */
+function needAccount() { toast('Connectez-vous pour garder vos sorties'); location.hash = '#/profil'; }
 async function addPlan(p) {
-  if (!S.hh) return;
+  if (!S.hh) { needAccount(); return; }
   const row = { household_id: S.hh.id, added_by: meName(), votes: { [meName()]: true }, ...p };
   try { await api('plans', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }); await reloadPlans(); toast('Ajouté à nos sorties'); }
   catch (e) { toast('Impossible d\'ajouter pour l\'instant'); }
 }
 async function toggleFav(id) {
+  if (!S.hh) { needAccount(); return; }
   const ex = S.plans.find(p => p.item_id === id);
   if (ex) { await api('plans?id=eq.' + ex.id, { method: 'DELETE' }).catch(() => { }); await reloadPlans(); toast('Retiré de nos sorties'); render(); return; }
   const e = S.byId.get(id); if (!e) return;
@@ -606,7 +746,7 @@ document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, v = el.dataset.v;
   if (a === 'back') { if (history.length > 1) { ev.preventDefault(); history.back(); } return; }
-  if (['addsocial', 'unsocial', 'fav', 'share', 'vote', 'del', 'seance', 'listen', 'sugg', 'addpass', 'unpass', 'geo', 'homeback', 'sharepg', 'addpg'].includes(a) || el.tagName === 'BUTTON') ev.preventDefault();
+  if (['authstep', 'sendcode', 'verifycode', 'pwdlogin', 'setpwd', 'logout', 'mkfoyer', 'iam', 'iamnew', 'join', 'invite', 'addsocial', 'unsocial', 'fav', 'share', 'vote', 'del', 'seance', 'listen', 'sugg', 'addpass', 'unpass', 'geo', 'homeback', 'sharepg', 'addpg'].includes(a) || el.tagName === 'BUTTON') ev.preventDefault();
   switch (a) {
     case 'who': S.who = v; ls.set('who', v); break;
     case 'day': S.day = v; break;
@@ -619,19 +759,70 @@ document.addEventListener('click', async ev => {
     case 'mfree': S.mapFree = !S.mapFree; break;
     case 'pday': location.hash = '#/programme/' + v; return;
     case 'ptab': S.profTab = v; break;
-    case 'me': S.me = +v; ls.set('me', S.me); break;
+    case 'me': S.me = +v; ls.set('me', S.me); if (S.acct) rpc('set_me', { p_idx: S.me }).catch(() => { }); break;
     case 'solo': S.solo = !S.solo; ls.set('solo', S.solo); break;
     case 'fav': ev.stopPropagation(); await toggleFav(el.dataset.id); return;
     case 'share': { const e = S.byId.get(el.dataset.id); const txt = e.title + ' · ' + whenTxt(e) + (e.url ? '\n' + e.url : ''); if (navigator.share) navigator.share({ title: e.title, text: txt }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Copié'); } return; }
     case 'vote': { const p = S.plans.find(x => x.id === el.dataset.id); if (!p) return; const votes = { ...(p.votes || {}) }; votes[meName()] = !votes[meName()]; await api('plans?id=eq.' + p.id, { method: 'PATCH', body: JSON.stringify({ votes }) }).catch(() => toast('Vote impossible')); await reloadPlans(); break; }
     case 'del': await api('plans?id=eq.' + el.dataset.id, { method: 'DELETE' }).catch(() => { }); await reloadPlans(); break;
     case 'seance': { const [cid, st] = el.dataset.id.split('|'); const s = S.shows.find(x => x.cinema_id === cid && x.starts_at === st && x.movie_id === el.dataset.film); if (!s) return; await addPlan({ kind: 'seance', item_id: s.movie_id + '|' + cid + '|' + st, title: s.title + ' · ' + hh(s.d), day: iso(s.d), image: s.poster, meta: { when: (iso(s.d) === W.sat ? 'Sam. ' : 'Dim. ') + hh(s.d) + ' · ' + s.cinema + ' · ' + s.version, film: s.movie_id } }); return; }
-    case 'addpass': { const i = document.getElementById('newpass'); const w = (i.value || '').split(',').map(s => s.trim()).filter(Boolean); if (!w.length) return; const m = S.members[S.me]; S.passions[m.name] = [...new Set([...passionsOf(m), ...w])]; ls.set('passions', S.passions); break; }
-    case 'unpass': { const m = S.members[S.me]; S.passions[m.name] = passionsOf(m).filter(x => x !== v); ls.set('passions', S.passions); break; }
+    case 'addpass': { const i = document.getElementById('newpass'); const w = (i.value || '').split(',').map(s => s.trim()).filter(Boolean); if (!w.length) return; const m = S.members[S.me]; if (!m) { location.hash = '#/profil'; return; } savePassions(S.me, [...passionsOf(m), ...w]); break; }
+    case 'unpass': { const m = S.members[S.me]; if (!m) return; savePassions(S.me, passionsOf(m).filter(x => x !== v)); break; }
     case 'geo': if (!navigator.geolocation) { toast('Position indisponible'); return; } navigator.geolocation.getCurrentPosition(async p => { S.home = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Ma position' }; ls.set('home', S.home); await load(); render(); toast('Départ : votre position'); }, () => toast('Position refusée')); return;
-    case 'homeback': S.home = { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }; ls.set('home', S.home); await load(); break;
+    case 'homeback': S.home = homeOf(); ls.set('home', S.home); await load(); break;
     case 'addsocial': { const i = document.getElementById('newsocial'); const h = (i.value || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '').toLowerCase(); if (!/^[a-z0-9._]{2,30}$/.test(h)) { toast('Nom de compte invalide'); return; } if ((S.socials || []).length >= 3) { toast('3 comptes au maximum. Retirez-en un.'); return; } try { await api('social_accounts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ platform: 'instagram', handle: h, label: '@' + h, domaine: 'sorties', themes: ['local'], household_id: S.hh.id, active: true }) }); toast('Compte ajouté'); } catch (e) { toast(/limite_comptes/.test(String(e)) ? '3 comptes au maximum. Retirez-en un.' : 'Déjà présent ou impossible à ajouter'); } S.socials = (await api('social_accounts?select=id,platform,handle,label,household_id&household_id=eq.' + S.hh.id + '&order=handle')) || []; break; }
     case 'unsocial': await api('social_accounts?id=eq.' + v, { method: 'DELETE' }).catch(() => { }); S.socials = (S.socials || []).filter(a => a.id !== v); break;
+    case 'authstep': S.auth.step = v; S.auth.err = ''; break;
+    case 'sendcode': {
+      const i = document.getElementById('authmail'); const mail = ((i && i.value) || S.auth.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { S.auth.err = 'Adresse mail invalide.'; break; }
+      el.disabled = true; S.auth.email = mail; ls.set('email', mail);
+      try { await authCall('/otp', { email: mail, create_user: true }); S.auth.step = 'code'; S.auth.err = ''; }
+      catch (e) { S.auth.err = authMsg(e); }
+      break;
+    }
+    case 'verifycode': {
+      const code = (document.getElementById('authcode').value || '').replace(/\D/g, '');
+      if (code.length < 6) { S.auth.err = 'Le code fait au moins 6 chiffres.'; break; }
+      el.disabled = true;
+      try { saveSession(await authCall('/verify', { type: 'email', email: S.auth.email, token: code })); S.auth = { step: 'email', email: S.auth.email, err: '' }; await afterLogin(); return; }
+      catch (e) { S.auth.err = authMsg(e); }
+      break;
+    }
+    case 'pwdlogin': {
+      const mail = (document.getElementById('authmail').value || '').trim().toLowerCase(), pw = document.getElementById('authpass').value || '';
+      S.auth.email = mail; ls.set('email', mail); el.disabled = true;
+      try { saveSession(await authCall('/token?grant_type=password', { email: mail, password: pw })); S.auth = { step: 'email', email: mail, err: '' }; await afterLogin(); return; }
+      catch (e) { S.auth.err = authMsg(e); }
+      break;
+    }
+    case 'setpwd': {
+      const pw = document.getElementById('newpwd').value || '';
+      if (pw.length < 8) { toast('8 caractères au moins'); return; }
+      try { await authCall('/user', { password: pw }, await token(), 'PUT'); toast('Mot de passe enregistré'); document.getElementById('newpwd').value = ''; }
+      catch (e) { toast(authMsg(e)); }
+      return;
+    }
+    case 'logout': { const t = SESSION && SESSION.access_token; if (t) authCall('/logout', null, t).catch(() => { }); saveSession(null); S.acct = null; S.home = null; ls.set('home', null); S.me = 0; await load(); location.hash = '#/'; break; }
+    case 'mkfoyer': {
+      const me = (document.getElementById('nfme').value || '').trim(), nm = (document.getElementById('nfname').value || '').trim();
+      if (!me) { toast('Indiquez votre prénom'); return; }
+      try { await rpc('create_household', { p_name: nm || 'Notre foyer', p_me: me, p_lat: S.home.lat, p_lng: S.home.lng, p_label: S.home.label }); await load(); toast('Foyer créé'); }
+      catch (e) { toast('Création impossible pour l\'instant'); }
+      break;
+    }
+    case 'iam': try { S.me = await rpc('set_me', { p_idx: +v }); ls.set('me', S.me); await load(); } catch (e) { toast('Impossible pour l\'instant'); } break;
+    case 'iamnew': { const n = (document.getElementById('newme').value || '').trim(); if (!n) return; try { S.me = await rpc('set_me', { p_idx: 0, p_new_name: n }); ls.set('me', S.me); await load(); } catch (e) { toast('Impossible pour l\'instant'); } break; }
+    case 'join': try { await rpc('join_household', { p_token: S.inv.token }); ls.set('invite', null); S.inv = null; S.home = null; ls.set('home', null); await load(); toast('Bienvenue dans le foyer'); location.hash = '#/profil'; } catch (e) { toast('Invitation expirée'); } break;
+    case 'invite': {
+      try {
+        const t = await rpc('create_invite', {}); const url = location.origin + '/#/rejoindre/' + t;
+        const txt = 'Rejoins notre foyer sur Ce week-end, pour choisir nos sorties ensemble : ' + url;
+        if (navigator.share) navigator.share({ title: 'Ce week-end', text: txt }).catch(() => { });
+        else { navigator.clipboard && navigator.clipboard.writeText(url); toast('Lien copié'); }
+      } catch (e) { toast('Invitation impossible pour l\'instant'); }
+      return;
+    }
     case 'sugg': ask(v); return;
     case 'listen': listen(el); return;
     case 'sharepg': { const P = buildProgramme(v); const lines = [P.morning && '9 h · ' + P.morning.title, P.second && '11 h · ' + P.second.title, '13 h · Déjeuner', P.seance && hh(P.seance.s.d) + ' · ' + P.seance.f.title + ' (' + P.seance.s.cinema + ')', P.late && '18 h · ' + P.late.title].filter(Boolean); const txt = 'Notre ' + (v === 'sat' ? 'samedi' : 'dimanche') + ' :\n' + lines.join('\n') + '\n' + location.origin; if (navigator.share) navigator.share({ text: txt }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Programme copié'); } return; }
@@ -642,7 +833,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('submit', ev => { if (ev.target.matches('[data-act=askform]')) { ev.preventDefault(); const i = document.getElementById('q'); ask(i.value); } });
 document.addEventListener('change', ev => { if (ev.target.matches('[data-act=maxmin]')) { S.maxMin = +ev.target.value; ls.set('maxMin', S.maxMin); render(); } });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'newpass') { ev.preventDefault(); document.querySelector('[data-act=addpass]').click(); } if (ev.key === 'Enter' && ev.target.id === 'newsocial') { ev.preventDefault(); document.querySelector('[data-act=addsocial]').click(); } });
+document.addEventListener('keydown', ev => { const K = { authmail: S.auth.step === 'pwd' ? null : 'sendcode', authcode: 'verifycode', authpass: 'pwdlogin', newpwd: 'setpwd', newme: 'iamnew' }; if (ev.key === 'Enter' && K[ev.target.id]) { ev.preventDefault(); const b = document.querySelector('[data-act=' + K[ev.target.id] + ']'); b && b.click(); return; } if (ev.key === 'Enter' && ev.target.id === 'newpass') { ev.preventDefault(); document.querySelector('[data-act=addpass]').click(); } if (ev.key === 'Enter' && ev.target.id === 'newsocial') { ev.preventDefault(); document.querySelector('[data-act=addsocial]').click(); } });
 
 /* ---------- routeur ---------- */
 function render() {
@@ -662,6 +853,7 @@ function render() {
     case 'programme': html = viewProgramme(arg); tab = 'sorties'; break;
     case 'profil': html = viewProfil(); tab = 'profil'; break;
     case 'assistant': html = viewAssistant(); break;
+    case 'rejoindre': html = viewRejoindre(arg); tab = 'profil'; break;
     default: html = viewDecouvrir(); tab = 'decouvrir';
   }
   const y = window.scrollY, same = render.last === h;
