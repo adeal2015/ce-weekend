@@ -523,15 +523,29 @@ async function ask(q, voice) {
   render();
   setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
 }
+function dictateFallback(msg) {
+  const i = document.getElementById('q');
+  if (i) { i.focus(); }
+  toast(msg || 'Utilisez le micro de votre clavier pour dicter votre question.');
+}
 function listen(btn) {
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) { toast('La dictée n\'est pas disponible sur ce navigateur. Écrivez votre question.'); return; }
-  const r = new R(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
-  btn.classList.add('live');
-  r.onresult = ev => { btn.classList.remove('live'); ask(ev.results[0][0].transcript, true); };
-  r.onerror = () => { btn.classList.remove('live'); toast('Je n\'ai pas entendu. Réessayez.'); };
-  r.onend = () => btn.classList.remove('live');
-  r.start();
+  if (!R || (navigator.standalone === true)) { dictateFallback(); return; }
+  let got = false;
+  try {
+    const r = new R(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
+    btn && btn.classList.add('live');
+    toast('Je vous écoute…');
+    r.onresult = ev => { got = true; btn && btn.classList.remove('live'); ask(ev.results[0][0].transcript, true); };
+    r.onerror = ev => {
+      btn && btn.classList.remove('live');
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') dictateFallback('Le micro est bloqué pour ce site. Autorisez-le, ou utilisez le micro du clavier.');
+      else if (ev.error === 'no-speech') toast('Je n\'ai rien entendu. Réessayez.');
+      else dictateFallback();
+    };
+    r.onend = () => { btn && btn.classList.remove('live'); };
+    r.start();
+  } catch (e) { btn && btn.classList.remove('live'); dictateFallback(); }
 }
 
 /* ---------- actions ---------- */
@@ -615,7 +629,7 @@ function render() {
   bar.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   if (r === 'carte') initMap();
   window.scrollTo(0, same ? y : 0);
-  if (r === 'assistant') window.scrollTo(0, document.body.scrollHeight);
+  if (r === 'assistant') { window.scrollTo(0, document.body.scrollHeight); if (arg === 'ecoute') { history.replaceState(null, '', '#/assistant'); render.last = 'assistant'; setTimeout(() => listen(document.querySelector('[data-act=listen]')), 150); } }
 }
 window.addEventListener('hashchange', render);
 (async () => {
