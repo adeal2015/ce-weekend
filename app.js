@@ -128,12 +128,13 @@ function whenTxt(e) {
 
 /* ---------- chargement ---------- */
 async function load() {
-  const [hhs, feed, shows, plans, prog] = await Promise.all([
+  const [hhs, feed, shows, plans, prog, socials] = await Promise.all([
     api('households?select=id,name,lat,lng,max_minutes,members,prefs&limit=1'),
     rpc('weekend_feed2', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
     rpc('weekend_showtimes', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 6, p_from: W.sat, p_to: W.sun }),
     api('plans?select=*&order=created_at.desc').catch(() => []),
-    api('programme?id=eq.1&select=payload').catch(() => [])
+    api('programme?id=eq.1&select=payload').catch(() => []),
+    api('social_accounts?select=id,platform,handle,label,household_id&household_id=not.is.null&order=handle').catch(() => [])
   ]);
   S.hh = hhs[0]; S.members = (S.hh && S.hh.members) || [];
   if (S.me >= S.members.length) S.me = 0;
@@ -141,6 +142,7 @@ async function load() {
   S.byId = new Map(S.feed.map(e => [e.id, e]));
   S.shows = (shows || []).map(s => ({ ...s, d: new Date(s.starts_at) }));
   S.plans = (plans || []).filter(p => !S.hh || p.household_id === S.hh.id);
+  S.socials = (socials || []).filter(a => S.hh && a.household_id === S.hh.id);
   const pg = prog && prog[0] && prog[0].payload;
   S.alerts = pg && pg.weekend && pg.weekend.sam === W.sat ? { meteo: pg.meteo, transports: pg.transports } : null;
   S.loaded = true;
@@ -408,6 +410,10 @@ function viewProfil() {
     ${S.home.label !== 'Malakoff' ? '<div class="lineitem"><span><b>Revenir à la maison</b><span>Malakoff</span></span><button class="vote" data-act="homeback">Malakoff</button></div>' : ''}
   </div>
   <div class="pcard" style="padding:4px 14px">${S.members.map((x, i) => `<div class="lineitem" style="justify-content:flex-start"><span class="av" style="background:${AV_COL[i % AV_COL.length]}">${esc(x.name.split(' ').map(w => w[0]).join('').slice(0, 2))}</span><span style="flex:1"><b>${esc(x.name)}</b><span>${esc([...(x.likes || []), ...passionsOf(x)].join(', '))}</span></span></div>`).join('')}</div>
+  <div class="pcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:800">Nos comptes de proximité</b><span class="small">Instagram</span></div>
+    <p class="small" style="margin:6px 0 0;line-height:1.45">Les comptes de votre ville, de votre théâtre ou de vos lieux préférés. L'appli y repère les sorties annoncées.</p>
+    <div class="tags">${(S.socials || []).map(a => `<button class="ptag hot" data-act="unsocial" data-v="${esc(a.id)}">@${esc(a.handle)} ×</button>`).join('') || '<span class="small">Aucun pour l\'instant.</span>'}</div>
+    <div class="field"><input id="newsocial" placeholder="Nom du compte, ex. ville_de_montrouge" aria-label="Ajouter un compte Instagram" autocapitalize="off" autocorrect="off"><button class="vote on" data-act="addsocial">Ajouter</button></div></div>
   <div class="tags" style="margin:12px 20px 0">${Object.entries((S.hh && S.hh.prefs) || {}).filter(([k]) => k !== 'defaut_qui').map(([k, v]) => `<span class="ptag" style="background:#fff">${esc(k === 'foule' ? 'Foule : ' + v : k === 'budget' ? 'Budget ' + v : v)}</span>`).join('')}</div>`;
   return `
   <div class="top"><div><span class="kicker">Profil</span><h1 class="h1">${S.profTab === 'moi' ? 'Mon profil' : 'Notre foyer'}</h1></div></div>
@@ -599,7 +605,7 @@ document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, v = el.dataset.v;
   if (a === 'back') { if (history.length > 1) { ev.preventDefault(); history.back(); } return; }
-  if (['fav', 'share', 'vote', 'del', 'seance', 'listen', 'sugg', 'addpass', 'unpass', 'geo', 'homeback', 'sharepg', 'addpg'].includes(a) || el.tagName === 'BUTTON') ev.preventDefault();
+  if (['addsocial', 'unsocial', 'fav', 'share', 'vote', 'del', 'seance', 'listen', 'sugg', 'addpass', 'unpass', 'geo', 'homeback', 'sharepg', 'addpg'].includes(a) || el.tagName === 'BUTTON') ev.preventDefault();
   switch (a) {
     case 'who': S.who = v; ls.set('who', v); break;
     case 'day': S.day = v; break;
@@ -623,6 +629,8 @@ document.addEventListener('click', async ev => {
     case 'unpass': { const m = S.members[S.me]; S.passions[m.name] = passionsOf(m).filter(x => x !== v); ls.set('passions', S.passions); break; }
     case 'geo': if (!navigator.geolocation) { toast('Position indisponible'); return; } navigator.geolocation.getCurrentPosition(async p => { S.home = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Ma position' }; ls.set('home', S.home); await load(); render(); toast('Départ : votre position'); }, () => toast('Position refusée')); return;
     case 'homeback': S.home = { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }; ls.set('home', S.home); await load(); break;
+    case 'addsocial': { const i = document.getElementById('newsocial'); const h = (i.value || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '').toLowerCase(); if (!/^[a-z0-9._]{2,30}$/.test(h)) { toast('Nom de compte invalide'); return; } try { await api('social_accounts', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ platform: 'instagram', handle: h, label: '@' + h, domaine: 'sorties', themes: ['local'], household_id: S.hh.id, active: true }) }); toast('Compte ajouté'); } catch (e) { toast('Déjà présent ou impossible à ajouter'); } S.socials = (await api('social_accounts?select=id,platform,handle,label,household_id&household_id=eq.' + S.hh.id + '&order=handle')) || []; break; }
+    case 'unsocial': await api('social_accounts?id=eq.' + v, { method: 'DELETE' }).catch(() => { }); S.socials = (S.socials || []).filter(a => a.id !== v); break;
     case 'sugg': ask(v); return;
     case 'listen': listen(el); return;
     case 'sharepg': { const P = buildProgramme(v); const lines = [P.morning && '9 h · ' + P.morning.title, P.second && '11 h · ' + P.second.title, '13 h · Déjeuner', P.seance && hh(P.seance.s.d) + ' · ' + P.seance.f.title + ' (' + P.seance.s.cinema + ')', P.late && '18 h · ' + P.late.title].filter(Boolean); const txt = 'Notre ' + (v === 'sat' ? 'samedi' : 'dimanche') + ' :\n' + lines.join('\n') + '\n' + location.origin; if (navigator.share) navigator.share({ text: txt }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Programme copié'); } return; }
@@ -633,7 +641,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('submit', ev => { if (ev.target.matches('[data-act=askform]')) { ev.preventDefault(); const i = document.getElementById('q'); ask(i.value); } });
 document.addEventListener('change', ev => { if (ev.target.matches('[data-act=maxmin]')) { S.maxMin = +ev.target.value; ls.set('maxMin', S.maxMin); render(); } });
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'newpass') { ev.preventDefault(); document.querySelector('[data-act=addpass]').click(); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'newpass') { ev.preventDefault(); document.querySelector('[data-act=addpass]').click(); } if (ev.key === 'Enter' && ev.target.id === 'newsocial') { ev.preventDefault(); document.querySelector('[data-act=addsocial]').click(); } });
 
 /* ---------- routeur ---------- */
 function render() {
