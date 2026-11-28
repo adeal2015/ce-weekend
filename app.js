@@ -504,8 +504,14 @@ async function ask(q, voice) {
   S.chat.pop();
   if (r && r.answer) {
     const fm = new Map(filmsOf(null).map(f => [f.id, f]));
-    const html = (r.events || []).map(id => S.byId.get(String(id))).filter(Boolean).map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('')
-      + (r.films || []).map(id => fm.get(String(id))).filter(Boolean).map(filmRow).join('');
+    let evs = (r.events || []).map(id => S.byId.get(String(id))).filter(Boolean);
+    let fls = (r.films || []).map(id => fm.get(String(id))).filter(Boolean);
+    if (!evs.length && !fls.length) {
+      const na = norm(r.answer);
+      evs = S.feed.filter(e => e.title.length > 6 && na.includes(norm(e.title).slice(0, 40))).slice(0, 3);
+      fls = [...fm.values()].filter(f => f.title.length > 3 && na.includes(norm(f.title))).slice(0, 3 - evs.length);
+    }
+    const html = evs.map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('') + fls.map(filmRow).join('');
     if (r.passions && r.passions.length && S.members[S.me]) { const m = S.members[S.me]; S.passions[m.name] = [...new Set([...passionsOf(m), ...r.passions.map(String)])].slice(0, 12); ls.set('passions', S.passions); }
     S.chat.push({ bot: r.answer, html });
     if (voice) speak(r.answer);
