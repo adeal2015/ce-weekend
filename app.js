@@ -7,7 +7,7 @@ const HDR = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'appl
 const CAT_IMG = {
   'Chiner': 'img/videgrenier.jpg', 'Expos': 'img/grandpalais.jpg', 'Spectacles': 'img/chatelet.jpg',
   'Cinéma': 'img/rex.jpg', 'Marchés de Noël': 'img/noel.jpg', 'Lumières': 'img/noel.jpg',
-  'Plein air': 'img/sceaux.jpg', 'Ateliers': 'img/luxembourg.jpg', 'Conférences': 'img/rodin.jpg', 'Autres': 'img/luxembourg.jpg'
+  'Plein air': 'img/sceaux.jpg', 'Ateliers': 'img/luxembourg.jpg', 'Concerts': 'img/chatelet.jpg', 'Sport': 'img/sceaux.jpg', 'Conférences': 'img/rodin.jpg', 'Autres': 'img/luxembourg.jpg'
 };
 const CATS = [
   ['Cinéma', 'Cinéma', '#/cinema'], ['Chiner', 'Chiner', '#/liste/Chiner'], ['Expos', 'Expos', '#/liste/Expos'],
@@ -79,7 +79,7 @@ function activeMembers() {
   return S.members;
 }
 const passionsOf = m => S.passions[m.name] || [];
-const likeCat = c => (c === 'Lumières' ? 'Marchés de Noël' : c);
+const likeCat = c => (c === 'Lumières' ? 'Marchés de Noël' : c === 'Concerts' ? 'Spectacles' : c);
 function matchPassion(e, words) {
   const txt = norm(e.title + ' ' + (e.summary || ''));
   return words.find(w => { const n = norm(w).replace(/s$/, ''); return n.length > 2 && txt.includes(n); });
@@ -92,9 +92,13 @@ function score(e) {
   if (hit) s += 8;
   if (S.who === 'seul' && S.solo && hit) s += 4;
   if (e.free) s += 1;
+  s += ((e.q || 3) - 3) * 1.5;
+  if (e.aud === 'petits') s -= S.who === 'fam' ? 3 : 4;
+  if (e.aud === 'adultes' && S.who === 'fam') s -= 1.5;
+  if (e.aud === 'ados' && S.who === 'fam') s += 0.5;
   if (e.srcs > 1) s += 1;
   s -= travel(e.km).min / 12;
-  if (/^(Ateliers|Conférences|Autres)$/.test(e.category) && !hit) s -= 2;
+  if (/^(Ateliers|Conférences|Autres|Sport)$/.test(e.category) && !hit) s -= 2;
   return s;
 }
 function why(e) {
@@ -126,7 +130,7 @@ function whenTxt(e) {
 async function load() {
   const [hhs, feed, shows, plans, prog] = await Promise.all([
     api('households?select=id,name,lat,lng,max_minutes,members,prefs&limit=1'),
-    rpc('weekend_feed', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
+    rpc('weekend_feed2', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
     rpc('weekend_showtimes', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 6, p_from: W.sat, p_to: W.sun }),
     api('plans?select=*&order=created_at.desc').catch(() => []),
     api('programme?id=eq.1&select=payload').catch(() => [])
