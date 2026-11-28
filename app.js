@@ -66,7 +66,7 @@ const imgOf = e => e.image || CAT_IMG[e.category] || CAT_IMG.Autres;
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
 /* ---------- compte ---------- */
 const AUTH = SB + '/auth/v1';
-let SESSION = ls.get('session', null), REFRESHING = null;
+let SESSION = ls.get('session', null), REFRESHING = null, LINK_LOGIN = false, LINK_ERR = '';
 function saveSession(x) {
   SESSION = x ? { access_token: x.access_token, refresh_token: x.refresh_token, expires_at: x.expires_at || (Math.floor(Date.now() / 1000) + (+x.expires_in || 3600)), email: (x.user && x.user.email) || (SESSION && SESSION.email) || '' } : null;
   ls.set('session', SESSION);
@@ -86,10 +86,14 @@ async function token() {
   return SESSION ? SESSION.access_token : null;
 }
 (function fromLink() {
-  const h = location.hash;
+  const h = location.hash, qs = new URLSearchParams(location.search);
   if (/access_token=/.test(h)) {
     const q = new URLSearchParams(h.replace(/^#\/?/, ''));
     saveSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: q.get('expires_in') });
+    LINK_LOGIN = true;
+    history.replaceState(null, '', location.pathname + '#/profil');
+  } else if (/error_code=|error=/.test(h) || qs.get('error')) {
+    LINK_ERR = 'Ce lien a expiré ou a déjà servi. Demandez un nouveau mail ci-dessous.';
     history.replaceState(null, '', location.pathname + '#/profil');
   }
 })();
@@ -244,7 +248,7 @@ function viewDecouvrir() {
   const r = ranked(pool);
   const heroC = r.find(e => why(e) && !/^(Ateliers|Conférences|Autres)$/.test(e.category)) || r[0];
   const nearDay = W.today === W.sun ? 'sun' : 'sat';
-  const near = ranked(S.feed.filter(e => onDay(e, nearDay) && travel(e.km).walk && e.id !== (heroC && heroC.id))).slice(0, 3);
+  const near = ranked(S.feed.filter(e => onDay(e, nearDay) && travel(e.km).walk && e.id !== (heroC && heroC.id))).slice(0, 6);
   const pw = activeMembers().flatMap(passionsOf);
   const pass = pw.length ? ranked(S.feed.filter(e => onDay(e, S.day) && matchPassion(e, pw))).slice(0, 8) : [];
   const films = topFilms(null).slice(0, 8);
@@ -256,13 +260,16 @@ function viewDecouvrir() {
   ${S.alerts ? `<div class="alerts">${S.alerts.meteo ? `<div><b>Météo</b><span>${esc(S.alerts.meteo)}</span></div>` : ''}${S.alerts.transports ? `<div><b>Transports</b><span>${esc(S.alerts.transports)}</span></div>` : ''}</div>` : ''}
   ${whoChips()}
   <div class="cats">${CATS.map(([c, l, h]) => `<a class="cat" href="${h}"><img src="${CAT_IMG[c]}" alt="">${l}</a>`).join('')}</div>
+  <div class="dgrid"><div class="dmain">
   ${heroC ? `<a class="hero" href="#/e/${encodeURIComponent(heroC.id)}"><img src="${esc(imgOf(heroC))}" alt="" onerror="this.src='${CAT_IMG[heroC.category] || CAT_IMG.Autres}'">
     <span class="badge">Le coup de cœur</span>
     <button class="fav ${isFav(heroC.id) ? 'on' : ''}" data-act="fav" data-id="${esc(heroC.id)}" aria-label="Ajouter à nos sorties">${ICON.heart}</button>
     <div class="panel"><b>${esc(heroC.title)}</b><span>${esc(whenTxt(heroC))} · ${esc(travel(heroC.km).txt)}${heroC.free ? ' · gratuit' : ''}</span>${why(heroC) ? `<span class="why">${esc(why(heroC))}</span>` : ''}</div></a>` : '<p class="empty">Rien trouvé pour ces critères. Élargissez le trajet dans le profil.</p>'}
-  ${pass.length ? `<div class="sec"><b class="h2">Pour vos passions</b><span class="small">${esc(pw.slice(0, 3).join(', '))}</span></div>${rail(pass)}` : ''}
+  </div><div class="dside">
   <div class="sec"><b class="h2">Juste à côté ${nearDay === 'sat' ? 'samedi' : 'dimanche'}</b><a href="#/carte">Sur la carte</a></div>
   ${near.map((e, i) => rowHTML(e, i + 1, (e.venue || e.city || '') + ' · ' + travel(e.km).txt)).join('') || '<p class="empty">Rien à pied ce jour-là.</p>'}
+  </div></div>
+  ${pass.length ? `<div class="sec"><b class="h2">Pour vos passions</b><span class="small">${esc(pw.slice(0, 3).join(', '))}</span></div>${rail(pass)}` : ''}
   ${films.length ? `<div class="sec"><b class="h2">Au cinéma près de chez vous</b><a href="#/cinema">Toutes les séances</a></div>
     <div class="rail posters">${films.map(f => `<a href="#/cinema/${encodeURIComponent(f.id)}"><img src="${esc(f.poster || CAT_IMG['Cinéma'])}" alt="Affiche ${esc(f.title)}" loading="lazy"><b>${esc(f.title)}</b><span>${esc(f.near.cinema.replace(/^Cinéma /, ''))}</span></a>`).join('')}</div>` : ''}
   <a class="more" href="#/carte">Voir les ${S.feed.length} sorties du week-end sur la carte</a>`;
@@ -857,6 +864,7 @@ function render() {
     default: html = viewDecouvrir(); tab = 'decouvrir';
   }
   const y = window.scrollY, same = render.last === h;
+  app.className = 'v-' + (r || 'home');
   app.innerHTML = html;
   render.last = h;
   bar.hidden = r === 'e' || r === 'assistant';
@@ -866,7 +874,15 @@ function render() {
   if (r === 'assistant') { window.scrollTo(0, document.body.scrollHeight); if (arg === 'ecoute') { history.replaceState(null, '', '#/assistant'); render.last = 'assistant'; setTimeout(() => listen(document.querySelector('[data-act=listen]')), 150); } }
 }
 window.addEventListener('hashchange', render);
+async function syncSession() {
+  const st = ls.get('session', null);
+  if (st && (!SESSION || st.access_token !== SESSION.access_token)) { const was = !!SESSION; SESSION = st; if (!was) await afterLogin(); }
+}
+window.addEventListener('storage', ev => { if (ev.key === 'cw.session') syncSession(); });
+window.addEventListener('focus', syncSession);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSession(); });
 (async () => {
-  try { await load(); render(); }
+  if (LINK_ERR) { S.auth.err = LINK_ERR; S.auth.step = 'email'; }
+  try { if (LINK_LOGIN && SESSION) { await afterLogin(); return; } await load(); render(); }
   catch (e) { document.getElementById('app').innerHTML = `<p class="empty">Impossible de charger le week-end pour l'instant. Réessayez dans un moment.<br><span class="small">${esc(e.message)}</span></p>`; }
 })();
