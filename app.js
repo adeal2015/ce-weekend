@@ -1,411 +1,574 @@
-(() => {
-const SB_URL = 'https://kxwsldtlyyvsydpwhkac.supabase.co';
-const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt4d3NsZHRseXl2c3lkcHdoa2FjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTQzNTksImV4cCI6MjExMTI5MDM1OX0.PzEJNDB3AhtuMg_tfaEruH7UHYmRer0F7-ZGDOrKpis';
+'use strict';
+/* Ce week-end : application familiale de sorties autour de chez nous */
+const SB = 'https://kxwsldtlyyvsydpwhkac.supabase.co';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt4d3NsZHRseXl2c3lkcHdoa2FjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MTQzNTksImV4cCI6MjExMTI5MDM1OX0.PzEJNDB3AhtuMg_tfaEruH7UHYmRer0F7-ZGDOrKpis';
+const HDR = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
 
-const COLORS = {'Chiner':'#c2552d','Marchés de Noël':'#b3262f','Lumières':'#c98b10','Expos':'#2f5fb3','Cinéma':'#3b3b6d','Spectacles':'#8a2f86','Escapades':'#2b7a52','Plein air':'#3f8a3a'};
-const ICONS = {
-  'Chiner':'<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Zm4.5-6a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/>',
-  'Marchés de Noël':'<path d="M12 2 6.5 9.5h3L5 16h5.5v5h3v-5H19l-4.5-6.5h3z"/>',
-  'Lumières':'<path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/>',
-  'Expos':'<path fill-rule="evenodd" d="M3 4h18v16H3zM5 6v12h14V6z"/><path d="M6.5 16.5l3.5-4.5 2.5 3 2-2.5 3 4z"/><circle cx="9" cy="9" r="1.6"/>',
-  'Cinéma':'<path d="M4 9.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3.7 5.3l14.9-2.4.6 3.6-14.9 2.4z"/>',
-  'Spectacles':'<path d="M9 18a3 3 0 1 1-2-2.8V5l12-2v11a3 3 0 1 1-2-2.8V6.4l-8 1.4z"/>',
-  'Escapades':'<path d="M3 21V9h3V6h2v3h2V6h4v3h2V6h2v3h3v12h-7v-5a2 2 0 0 0-4 0v5z"/>',
-  'Plein air':'<path d="M12 2 6.5 9.5h3L5 16h5.5v5h3v-5H19l-4.5-6.5h3z"/>'
-};
-const P = 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0z';
-const person = (x, y, s) => `<path transform="translate(${x} ${y}) scale(${s})" d="${P}"/>`;
-const WHO = [
-  ['all', 'Tous', person(-2,1,.55)+person(5,-1,.6)+person(12,1,.55)],
-  ['fam', 'En famille', person(-1,0,.6)+person(10,0,.6)+person(5.5,6,.45)],
-  ['adu', 'Entre adultes', person(-1,0,.62)+person(10,0,.62)],
-  ['solo', 'Seul', person(3,0,.75)]
-];
-const WHO_LABEL = {fam:'En famille', adu:'Entre adultes', solo:'Seul'};
-const FACT = {
-  pin:'<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/>',
-  clock:'<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 10.4 3.6 2.1-1 1.7L11 13V6h2z"/>',
-  euro:'<path d="M15 18.5a6.5 6.5 0 0 1-5.9-3.5H15v-2H8.6a6.5 6.5 0 0 1 0-2H15V9H9.1A6.5 6.5 0 0 1 15 5.5c1.3 0 2.5.4 3.5 1l1-1.8A8.5 8.5 0 0 0 6.9 9H4v2h2.5a8 8 0 0 0 0 2H4v2h2.9a8.5 8.5 0 0 0 12.6 4.3l-1-1.8a6.5 6.5 0 0 1-3.5 1Z"/>',
-  home:'<path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/>',
-  rain:'<path d="M6 14a4 4 0 0 1 .5-8A6 6 0 0 1 18 7a3.5 3.5 0 0 1 0 7Zm1 2-1.5 4h2L9 16Zm5 0-1.5 4h2L14 16Zm5 0-1.5 4h2L19 16Z"/>',
-  metro:'<path d="M12 2C7 2 4 3 4 7v9a3 3 0 0 0 2 2.8L5 21h2.5l1-2h7l1 2H19l-1-2.2A3 3 0 0 0 20 16V7c0-4-3-5-8-5Zm-5 5h10v5H7zm1.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm7 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"/>'
-};
-
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const svg = (inner, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${inner}</svg>`;
-
-let DATA = null, ITEMS = [], CATS = [];
-const BLANK = {who:'all', day:'all', cats:[], free:false, abri:false, out:false, near:false};
-let st = {...BLANK};
-try { const w = localStorage.getItem('sorties-who'); if (w) st.who = w; } catch {}
-
-/* ---------- distances et images ---------- */
-function km(a, b) {
-  const R = 6371, r = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
-function distLabel(x) {
-  if (x.lat == null || !DATA.home) return '';
-  const d = km(DATA.home, x);
-  return d < 1 ? 'à moins d’1 km' : `à ${d < 10 ? d.toFixed(1).replace('.', ',') : Math.round(d)} km`;
-}
-const GENERIC = /brocabrac\.fr|ugc\.fr\/news|allocine\.fr\/film\/agenda|pathe\.fr\/actualites|cometoparis\.com|jds\.fr/;
-function imgUrl(x) {
-  if (x.img) return 'https://kxwsldtlyyvsydpwhkac.supabase.co/functions/v1/og?u=' + encodeURIComponent(x.img);
-  if (x.c === 'Cinéma' || !x.u || GENERIC.test(x.u)) return null;
-  return 'https://kxwsldtlyyvsydpwhkac.supabase.co/functions/v1/og?u=' + encodeURIComponent(x.u);
-}
-const OG = 'https://kxwsldtlyyvsydpwhkac.supabase.co/functions/v1/og?u=';
 const CAT_IMG = {
-  'Chiner': 'https://fr.wikipedia.org/wiki/Vide-grenier',
-  'Marchés de Noël': 'https://en.wikipedia.org/wiki/Christmas_market',
-  'Lumières': 'https://en.wikipedia.org/wiki/Lantern_festival',
-  'Expos': 'https://en.wikipedia.org/wiki/Art_gallery',
-  'Cinéma': 'https://fr.wikipedia.org/wiki/Le_Grand_Rex',
-  'Spectacles': 'https://fr.wikipedia.org/wiki/Théâtre_du_Châtelet',
-  'Escapades': 'https://fr.wikipedia.org/wiki/Château_de_Vaux-le-Vicomte',
-  'Plein air': 'https://fr.wikipedia.org/wiki/Jardin_du_Luxembourg'
+  'Chiner': 'img/videgrenier.jpg', 'Expos': 'img/grandpalais.jpg', 'Spectacles': 'img/chatelet.jpg',
+  'Cinéma': 'img/rex.jpg', 'Marchés de Noël': 'img/noel.jpg', 'Lumières': 'img/noel.jpg',
+  'Plein air': 'img/sceaux.jpg', 'Ateliers': 'img/luxembourg.jpg', 'Conférences': 'img/rodin.jpg', 'Autres': 'img/luxembourg.jpg'
 };
-const catImg = (c) => OG + encodeURIComponent(CAT_IMG[c] || CAT_IMG['Expos']);
-function photo(x, extra = '') {
-  const col = COLORS[x.c] || '#16392c';
-  const fb = catImg(x.c);
-  const src = imgUrl(x) || fb;
-  return `<div class="ph" style="background:${col}">`
-    + `<img src="${esc(src)}" data-fb="${esc(fb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add('ok')" onerror="if(!this.dataset.done){this.dataset.done=1;this.src=this.dataset.fb}else{this.remove()}">`
-    + extra + `</div>`;
-}
-
-/* ---------- filtres ---------- */
-function match(x, s = st) {
-  return (s.who === 'all' || x.q.includes(s.who))
-    && (s.day === 'all' || x.d.includes(s.day))
-    && (!s.cats.length || s.cats.includes(x.c))
-    && (!s.free || x.f) && (!s.abri || x.i) && (!s.out || !x.i)
-    && (!s.near || x.z === 'proche');
-}
-function sorted(list, s = st) {
-  return [...list].sort((a, b) => {
-    if (s.near && a.lat != null && b.lat != null) return km(DATA.home, a) - km(DATA.home, b);
-    return (b.s || 0) - (a.s || 0) || CATS.indexOf(a.c) - CATS.indexOf(b.c);
-  });
-}
-const results = (s = st) => sorted(ITEMS.filter((x) => match(x, s)), s);
-
-/* ---------- rendu ---------- */
-function renderWho() {
-  $('who').innerHTML = WHO.map(([v, l, ic]) => `<button type="button" data-v="${v}" aria-pressed="${st.who === v}">${svg(ic)}${l}</button>`).join('');
-}
-function renderBar() {
-  const days = [['all', 'Tout le week-end'], ['sam', 'Samedi'], ['dim', 'Dimanche']];
-  $('day').innerHTML = days.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${st.day === v}">${l}</button>`).join('');
-  for (const k of ['free', 'abri', 'near']) $(k).setAttribute('aria-pressed', st[k]);
-  const base = {...st, cats: []};
-  $('cats').innerHTML = `<button type="button" class="tog" id="out" aria-pressed="${st.out}">Dehors</button>` + CATS.map((c) => {
-    const n = ITEMS.filter((x) => x.c === c && match(x, base)).length;
-    return `<button type="button" class="cat-chip" data-v="${esc(c)}" aria-pressed="${st.cats.includes(c)}"><i style="background:${COLORS[c] || '#555'}"></i>${esc(c)} <em>${n}</em></button>`;
-  }).join('');
-}
-function card(x) {
-  const col = COLORS[x.c] || '#16392c';
-  const d = distLabel(x);
-  return `<button type="button" class="card" data-id="${x.id}">
-    ${photo(x, `<span class="badge" style="background:${col}">${esc(x.c)}</span>${x.s ? '<span class="heart">Coup de cœur</span>' : ''}`)}
-    <div class="b"><h3>${esc(x.t)}</h3><span class="where">${esc(x.l)}${d ? ' · ' + d : ''}</span><span class="when">${esc(x.w)}</span>
-      <div class="meta"><span class="pill${x.f ? ' free' : ''}">${esc(x.p)}</span><span class="pill">${x.i ? 'Au chaud' : 'Dehors'}</span>${x.q.map((w) => `<span class="pill">${WHO_LABEL[w]}</span>`).join('')}</div></div>
-  </button>`;
-}
-function renderPicks() {
-  const base = {...st, cats: [], free: false, abri: false, out: false, near: false};
-  const picks = sorted(ITEMS.filter((x) => x.s && match(x, base)));
-  $('picksWrap').hidden = !picks.length;
-  $('picks').innerHTML = picks.map((x) => `<button type="button" class="pick" data-id="${x.id}">${photo(x)}
-    <div class="in"><small>${esc(x.c)}</small><h3>${esc(x.t)}</h3><p>${esc(x.l)}. ${esc(x.w)}</p></div></button>`).join('');
-}
-function render() {
-  try { localStorage.setItem('sorties-who', st.who); } catch {}
-  renderWho(); renderBar(); renderPicks();
-  const r = results();
-  $('count').textContent = r.length + (r.length > 1 ? ' sorties' : ' sortie');
-  $('empty').hidden = r.length > 0;
-  $('grid').innerHTML = r.map(card).join('');
-  if (map) drawMap(r);
-}
-
-/* ---------- héros ---------- */
-function renderHero() {
-  $('heroDates').textContent = DATA.weekend.label + ', Paris et Île-de-France';
-  const al = [];
-  if (DATA.meteo) al.push(`<div class="alert">${svg(FACT.rain)}<span>${esc(DATA.meteo)}</span></div>`);
-  if (DATA.transports) al.push(`<div class="alert">${svg(FACT.metro)}<span>${esc(DATA.transports)}</span></div>`);
-  $('alerts').innerHTML = al.join('');
-  $('maj').textContent = 'Programme mis à jour le ' + DATA.maj + '.';
-  const cands = [...ITEMS.filter((x) => x.s && imgUrl(x) && !x.img), ...ITEMS.filter((x) => x.s && x.img)];
-  const tryNext = (i) => {
-    if (i >= cands.length) return;
-    const im = new Image();
-    im.referrerPolicy = 'no-referrer';
-    im.onload = () => {
-      if (im.naturalWidth < 400) return tryNext(i + 1);
-      const h = $('heroImg');
-      h.style.backgroundImage = `url("${im.src}")`;
-      h.classList.add('on');
-    };
-    im.onerror = () => tryNext(i + 1);
-    im.src = imgUrl(cands[i]);
-  };
-  tryNext(0);
-}
-
-/* ---------- fiche ---------- */
-function openSheet(id) {
-  const x = ITEMS.find((i) => i.id === +id);
-  if (!x) return;
-  $('sImg').innerHTML = photo(x);
-  $('sCat').textContent = x.c + (x.s ? ' · Coup de cœur' : '');
-  $('sTitle').textContent = x.t;
-  const d = distLabel(x);
-  $('sFacts').innerHTML = [
-    [FACT.pin, x.l + (d ? ' (' + d + ' de chez nous)' : '')],
-    [FACT.clock, x.w + (x.d.length === 2 ? '' : x.d[0] === 'sam' ? ' (samedi seulement)' : ' (dimanche seulement)')],
-    [FACT.euro, x.p],
-    [FACT.home, x.i ? 'Au chaud, à l’intérieur' : 'En plein air']
-  ].map(([ic, t]) => `<li>${svg(ic)}<span>${esc(t)}</span></li>`).join('');
-  $('sNote').textContent = x.n;
-  $('sTags').innerHTML = x.q.map((w) => `<span class="pill">${WHO_LABEL[w]}</span>`).join('');
-  const dest = x.lat != null ? `${x.lat},${x.lng}` : encodeURIComponent(x.l);
-  const acts = [];
-  if (x.lat != null || !/salles/i.test(x.l)) acts.push(`<a class="btn pri" href="https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=transit" target="_blank" rel="noopener">Y aller</a>`);
-  acts.push(`<a class="btn sec" href="${esc(x.u)}" target="_blank" rel="noopener">Voir la source</a>`);
-  if (navigator.share) acts.push(`<button class="btn sec" type="button" id="shareBtn">Partager</button>`);
-  $('sActions').innerHTML = acts.join('');
-  const sb = $('shareBtn');
-  if (sb) sb.onclick = () => navigator.share({title: x.t, text: `${x.t} : ${x.l}, ${x.w}`, url: x.u}).catch(() => {});
-  $('sheet').hidden = false;
-  document.body.style.overflow = 'hidden';
-}
-function closeSheet() { $('sheet').hidden = true; document.body.style.overflow = ''; }
-
-/* ---------- carte ---------- */
-let map = null, layer = null;
-function drawMap(r) {
-  layer.clearLayers();
-  const homeIcon = L.divIcon({className: '', html: `<div class="home">${svg(FACT.home)}</div>`, iconSize: [34, 34], iconAnchor: [17, 17]});
-  L.marker([DATA.home.lat, DATA.home.lng], {icon: homeIcon, zIndexOffset: 1000}).bindTooltip('Chez nous').addTo(layer);
-  const pts = [];
-  let missing = 0;
-  for (const x of r) {
-    if (x.lat == null) { missing++; continue; }
-    const size = x.s ? 32 : 26;
-    const icon = L.divIcon({className: '', html: `<div class="mk${x.s ? ' star' : ''}" style="background:${COLORS[x.c] || '#333'}"></div>`, iconSize: [size, size], iconAnchor: [size / 2, size / 2]});
-    const m = L.marker([x.lat, x.lng], {icon}).addTo(layer);
-    m.bindPopup(`<div class="pop">${photo(x)}<div class="b"><b>${esc(x.t)}</b>${esc(x.l)}<br>${esc(x.w)}<br><button type="button" data-open="${x.id}">Voir la fiche</button></div></div>`, {maxWidth: 260});
-    pts.push([x.lat, x.lng]);
-  }
-  $('mapNote').textContent = missing ? `${missing} sortie${missing > 1 ? 's' : ''} sans lieu précis (films en salles, festivals) n’apparai${missing > 1 ? 'ssent' : 't'} pas sur la carte.` : '';
-  map.invalidateSize();
-  if (pts.length) {
-    const near = pts.filter(([a, b]) => km(DATA.home, {lat: a, lng: b}) < 15);
-    map.fitBounds(L.latLngBounds((near.length >= 3 ? near : pts).concat([[DATA.home.lat, DATA.home.lng]])), {padding: [30, 30], maxZoom: 14});
-  }
-}
-function initMap() {
-  if (map || typeof L === 'undefined') return;
-  map = L.map('map', {zoomControl: true, scrollWheelZoom: true}).setView([48.856, 2.34], 12);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-  }).addTo(map);
-  layer = L.layerGroup().addTo(map);
-  map.on('popupopen', (e) => {
-    const b = e.popup.getElement().querySelector('[data-open]');
-    if (b) b.onclick = () => openSheet(b.dataset.open);
-  });
-}
-function setView(v) {
-  const isMap = v === 'map';
-  $('vList').setAttribute('aria-selected', !isMap);
-  $('vMap').setAttribute('aria-selected', isMap);
-  $('listView').hidden = isMap;
-  $('mapView').hidden = !isMap;
-  if (isMap) { initMap(); setTimeout(() => { map.invalidateSize(); drawMap(results()); }, 300); }
-}
-
-/* ---------- assistant ---------- */
-const KW = [
-  ['Chiner', /(brocante|vide.?grenier|puces|chiner|fripe|vide.?dressing|antiquit|occasion|livres anciens)/],
-  ['Marchés de Noël', /(noel|marche de noel|chalet|patinoire|vitrine)/],
-  ['Lumières', /(lumiere|illumin|lanterne)/],
-  ['Expos', /(expo|musee|art\b|peinture|tableau|photo|galerie)/],
-  ['Cinéma', /(cine|film)/],
-  ['Spectacles', /(spectacle|concert|theatre|comedie musicale|musique|show)/],
-  ['Escapades', /(sortir de paris|campagne|chateau|escapade|foret|journee entiere|loin de paris|au vert)/],
-  ['Plein air', /(plein air|nature|parc)/]
+const CATS = [
+  ['Cinéma', 'Cinéma', '#/cinema'], ['Chiner', 'Chiner', '#/liste/Chiner'], ['Expos', 'Expos', '#/liste/Expos'],
+  ['Spectacles', 'Spectacles', '#/liste/Spectacles'], ['Marchés de Noël', 'Noël', '#/liste/Marchés de Noël'],
+  ['Plein air', 'Plein air', '#/liste/Plein air'], ['Ateliers', 'Ateliers', '#/liste/Ateliers']
 ];
-function parse(text) {
-  const t = norm(text);
-  const s = {...BLANK, cats: []};
-  const got = [];
-  if (/(famille|enfants|les filles|mes filles|ados|tous les quatre|tout le monde)/.test(t)) s.who = 'fam';
-  else if (/(entre adultes|en amoureux|a deux|ma femme|mon mari|entre amis|copains|potes|amis)/.test(t)) s.who = 'adu';
-  else if (/(seul|solo|en solitaire)/.test(t)) s.who = 'solo';
-  if (s.who !== 'all') got.push(WHO_LABEL[s.who]);
-  const wd = new Date().getDay();
-  if (/samedi/.test(t)) s.day = 'sam';
-  else if (/dimanche/.test(t)) s.day = 'dim';
-  else if (/demain/.test(t)) s.day = wd === 6 ? 'dim' : wd === 5 ? 'sam' : 'all';
-  else if (/(aujourd|cet apres|ce matin|ce soir)/.test(t)) s.day = wd === 0 ? 'dim' : wd === 6 ? 'sam' : 'all';
-  if (s.day !== 'all') got.push(s.day === 'sam' ? 'Samedi' : 'Dimanche');
-  if (/(gratuit|pas cher|sans payer|petit budget|sans depenser)/.test(t)) { s.free = true; got.push('Gratuit'); }
-  if (/(pluie|pleut|interieur|au chaud|couvert|a l.abri|il fait froid)/.test(t)) { s.abri = true; got.push('Au chaud'); }
-  else if (/(dehors|plein air|exterieur|balade|se promener|marcher|prendre l.air)/.test(t)) { s.out = true; got.push('Dehors'); }
-  if (/(pres de|pas loin|a cote|proche|pres d.ici|du coin|quartier|malakoff|pas trop loin)/.test(t)) { s.near = true; got.push('Près de chez nous'); }
-  for (const [c, re] of KW) if (CATS.includes(c) && re.test(t)) { s.cats.push(c); got.push(c); }
-  if (!s.cats.length && /(ce soir|soiree|la nuit|nocturne)/.test(t)) {
-    s.cats = ['Lumières', 'Spectacles', 'Cinéma'].filter((c) => CATS.includes(c));
-    got.push('En soirée');
-  }
-  return {s, got};
-}
-function say(text) {
-  try {
-    if (!('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'fr-FR';
-    const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith('fr'));
-    if (v) u.voice = v;
-    speechSynthesis.speak(u);
-  } catch {}
-}
-function answer(text) {
-  $('vText').textContent = '« ' + text + ' »';
-  const {s, got} = parse(text);
-  if (!got.length) {
-    $('vState').textContent = 'Je n’ai pas bien compris';
-    $('vUnderstood').innerHTML = '';
-    $('vResults').innerHTML = '<p class="hint">Essaie par exemple : « dimanche en famille, au chaud », « une brocante samedi pas loin » ou « une expo gratuite ».</p>';
-    say('Je n’ai pas bien compris. Essaie par exemple : dimanche en famille, au chaud.');
-    return;
-  }
-  let r = results(s);
-  let relaxed = '';
-  if (!r.length && s.near) { s.near = false; r = results(s); relaxed = 'Rien tout près, j’ai élargi à tout Paris. '; got.splice(got.indexOf('Près de chez nous'), 1); }
-  if (!r.length && s.free) { s.free = false; r = results(s); relaxed += 'Rien de gratuit, j’ai inclus le payant. '; got.splice(got.indexOf('Gratuit'), 1); }
-  st = s;
-  render();
-  $('vUnderstood').innerHTML = got.map((g) => `<span>${esc(g)}</span>`).join('');
-  if (!r.length) {
-    $('vState').textContent = 'Aucune sortie trouvée';
-    $('vResults').innerHTML = '';
-    say('Je n’ai rien trouvé avec ces critères. Essaie d’en enlever un.');
-    return;
-  }
-  const top = r.slice(0, 3);
-  $('vState').textContent = r.length > 1 ? `${r.length} idées pour vous` : 'Une idée pour vous';
-  $('vResults').innerHTML = top.map((x) => `<button type="button" data-id="${x.id}">${photo(x)}<span><b>${esc(x.t)}</b><small>${esc(x.l)}. ${esc(x.w)}</small></span></button>`).join('');
-  const names = top.map((x) => x.t);
-  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' et ' + names[names.length - 1] : names[0];
-  say(relaxed + (r.length > 1 ? `J’ai trouvé ${r.length} idées. Je vous propose ${list}.` : `J’ai une idée : ${list}.`));
-}
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-function listen() {
-  $('vUnderstood').innerHTML = ''; $('vResults').innerHTML = ''; $('vText').textContent = '';
-  if (!SR) {
-    $('vState').textContent = 'Écris ta demande';
-    $('orb').classList.remove('live');
-    $('vInput').focus();
-    return;
-  }
-  try { if (rec) rec.abort(); } catch {}
-  rec = new SR();
-  rec.lang = 'fr-FR'; rec.interimResults = true; rec.maxAlternatives = 1;
-  let final = '';
-  rec.onstart = () => { $('vState').textContent = 'Je t’écoute…'; $('orb').classList.add('live'); };
-  rec.onresult = (e) => {
-    let txt = '';
-    for (const res of e.results) { txt += res[0].transcript; if (res.isFinal) final = txt; }
-    $('vText').textContent = txt;
-  };
-  rec.onerror = (e) => {
-    $('orb').classList.remove('live');
-    $('vState').textContent = e.error === 'not-allowed' ? 'Micro non autorisé : écris ta demande' : 'Je n’ai rien entendu';
-  };
-  rec.onend = () => {
-    $('orb').classList.remove('live');
-    const t = final || $('vText').textContent;
-    if (t && t.trim()) answer(t.trim());
-  };
-  rec.start();
-}
-function openVoice() {
-  $('voice').hidden = false;
-  document.body.style.overflow = 'hidden';
-  listen();
-}
-function closeVoice() {
-  try { if (rec) rec.abort(); } catch {}
-  try { speechSynthesis.cancel(); } catch {}
-  $('voice').hidden = true;
-  document.body.style.overflow = '';
-}
+const SRC_NAME = { qfap: 'Que faire à Paris', brocabrac: 'Brocabrac', videgreniers: 'vide-greniers.org' };
+const AV_COL = ['#1A1A1A', '#F2542D', '#3D6B5A', '#7A5AA6', '#2F5FB3', '#B3262F'];
+const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-/* ---------- événements ---------- */
-document.addEventListener('click', (e) => {
-  const t = e.target;
-  const arr = t.closest('#pPrev, #pNext');
-  if (arr) { const r = $('picks'); r.scrollBy({left: (arr.id === 'pPrev' ? -1 : 1) * r.clientWidth * 0.85, behavior: 'smooth'}); return; }
-  const w = t.closest('#who button'); if (w) { st.who = w.dataset.v; render(); return; }
-  const d = t.closest('#day button'); if (d) { st.day = d.dataset.v; render(); return; }
-  const c = t.closest('.cat-chip'); if (c) { const v = c.dataset.v; st.cats = st.cats.includes(v) ? st.cats.filter((x) => x !== v) : [...st.cats, v]; render(); return; }
-  if (t.closest('#out')) { st.out = !st.out; if (st.out) st.abri = false; render(); return; }
-  for (const k of ['free', 'abri', 'near']) if (t.closest('#' + k)) { st[k] = !st[k]; if (k === 'abri' && st.abri) st.out = false; render(); return; }
-  if (t.closest('#reset') || t.closest('#reset2')) { st = {...BLANK}; render(); return; }
-  if (t.closest('#vList')) { setView('list'); return; }
-  if (t.closest('#vMap')) { setView('map'); return; }
-  const card = t.closest('.card, .pick, .v-results button');
-  if (card) { if (t.closest('.v-results')) closeVoice(); openSheet(card.dataset.id); return; }
-  if (t.closest('[data-close]')) { closeSheet(); return; }
-  if (t.closest('#askBtn') || t.closest('#fab')) { openVoice(); return; }
-  if (t.closest('#vClose')) { closeVoice(); return; }
-  if (t.closest('#vAgain')) { listen(); return; }
-  if (t.closest('#vShow')) { closeVoice(); $('bar').scrollIntoView({behavior: 'smooth'}); return; }
-});
-$('vForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const v = $('vInput').value.trim();
-  if (!v) return;
-  try { if (rec) rec.abort(); } catch {}
-  answer(v);
-  $('vInput').value = '';
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if (!$('voice').hidden) closeVoice(); else if (!$('sheet').hidden) closeSheet(); }
-});
+/* ---------- état ---------- */
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem('cw.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('cw.' + k, JSON.stringify(v)); } catch (e) { } }
+};
+const S = {
+  hh: null, members: [], feed: [], shows: [], plans: [], byId: new Map(),
+  home: ls.get('home', { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }),
+  me: ls.get('me', 0), who: ls.get('who', 'fam'), day: 'all', maxMin: ls.get('maxMin', 30),
+  passions: ls.get('passions', {}), solo: ls.get('solo', true),
+  film: null, cineDay: null, vo: false, mapDay: null, mapWalk: true, mapFree: false,
+  listDay: 'all', listFree: false, chat: [], profTab: 'moi', loaded: false
+};
+let MAP = null;
+
+/* ---------- dates ---------- */
+const iso = d => d.toLocaleDateString('sv-SE');
+function weekend() {
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  const dow = d.getDay();
+  const sat = new Date(d);
+  if (dow === 0) sat.setDate(d.getDate() - 1); else sat.setDate(d.getDate() + (6 - dow));
+  const sun = new Date(sat); sun.setDate(sat.getDate() + 1);
+  return { sat: iso(sat), sun: iso(sun), satD: sat, sunD: sun, today: iso(new Date()) };
+}
+const W = weekend();
+const fdate = s => { const d = new Date(s + 'T12:00:00'); return d.getDate() + ' ' + MOIS[d.getMonth()]; };
+const hh = d => { const h = d.getHours(), m = d.getMinutes(); return h + ' h' + (m ? String(m).padStart(2, '0') : ''); };
+const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const dayKeyOf = s => (s === W.sat ? 'sat' : s === W.sun ? 'sun' : null);
+
+/* ---------- utilitaires ---------- */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clean = s => { const t = document.createElement('textarea'); t.innerHTML = String(s || '').replace(/<[^>]+>/g, ' '); return t.value.replace(/\s+/g, ' ').trim(); };
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+function kmBetween(a, b, c, d) { const R = 6371, r = x => x * Math.PI / 180; const x = r(c - a), y = r(d - b); const h = Math.sin(x / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function travel(km) {
+  const walk = Math.max(1, Math.round(km * 1000 * 1.3 / 80));
+  if (walk <= 20) return { min: walk, txt: walk + ' min à pied', walk: true };
+  const t = Math.round(12 + km * 3.2);
+  return { min: t, txt: 'env. ' + t + ' min en transports', walk: false };
+}
+const kmTxt = km => km < 1 ? Math.round(km * 1000 / 10) * 10 + ' m' : String(km.toFixed(1)).replace('.', ',') + ' km';
+const imgOf = e => e.image || CAT_IMG[e.category] || CAT_IMG.Autres;
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2200); }
+async function api(path, opt = {}) {
+  const r = await fetch(SB + '/rest/v1/' + path, { ...opt, headers: { ...HDR, ...(opt.headers || {}) } });
+  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 200));
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const rpc = (fn, body) => api('rpc/' + fn, { method: 'POST', body: JSON.stringify(body) });
+
+/* ---------- membres, goûts, score ---------- */
+const meName = () => (S.members[S.me] || {}).name || 'Moi';
+function activeMembers() {
+  if (S.who === 'seul') return [S.members[S.me]].filter(Boolean);
+  if (S.who === 'adultes') return S.members.filter(m => /parent|adulte/i.test(m.role || ''));
+  return S.members;
+}
+const passionsOf = m => S.passions[m.name] || [];
+const likeCat = c => (c === 'Lumières' ? 'Marchés de Noël' : c);
+function matchPassion(e, words) {
+  const txt = norm(e.title + ' ' + (e.summary || ''));
+  return words.find(w => { const n = norm(w).replace(/s$/, ''); return n.length > 2 && txt.includes(n); });
+}
+function score(e) {
+  const ms = activeMembers();
+  let likes = 0; ms.forEach(m => { if ((m.likes || []).includes(likeCat(e.category))) likes++; });
+  let s = likes * 3;
+  const pw = ms.flatMap(passionsOf); const hit = pw.length && matchPassion(e, pw);
+  if (hit) s += 8;
+  if (S.who === 'seul' && S.solo && hit) s += 4;
+  if (e.free) s += 1;
+  if (e.srcs > 1) s += 1;
+  s -= travel(e.km).min / 12;
+  if (/^(Ateliers|Conférences|Autres)$/.test(e.category) && !hit) s -= 2;
+  return s;
+}
+function why(e) {
+  const ms = activeMembers();
+  const pw = ms.flatMap(passionsOf); const hit = pw.length && matchPassion(e, pw);
+  if (hit) return 'Une passion : ' + hit;
+  const fans = ms.filter(m => (m.likes || []).includes(likeCat(e.category)));
+  const label = { 'Chiner': 'chiner', 'Expos': 'les expos', 'Spectacles': 'les spectacles', 'Cinéma': 'le cinéma', 'Marchés de Noël': 'les marchés de Noël', 'Plein air': 'le plein air', 'Escapades': 'les escapades' }[likeCat(e.category)];
+  if (!label || !fans.length) return e.free ? 'Gratuit et à côté' : '';
+  if (ms.length === 1) return 'Vous aimez ' + label;
+  if (fans.length === ms.length) return 'Tout le monde aime ' + label;
+  return fans.length + (fans.length > 1 ? ' d\'entre vous aiment ' : ' d\'entre vous aime ') + label;
+}
+const onDay = (e, d) => d === 'all' ? (e.sat || e.sun) : d === 'sat' ? e.sat : e.sun;
+const within = e => travel(e.km).min <= S.maxMin;
+function ranked(list) { return list.map(e => [score(e), e]).sort((a, b) => b[0] - a[0]).map(x => x[1]); }
+function whenTxt(e) {
+  const s = new Date(e.start_at), en = e.end_at ? new Date(e.end_at) : null;
+  const days = e.sat && e.sun ? 'Sam. et dim.' : e.sat ? 'Sam. ' + fdate(W.sat).split(' ')[0] : 'Dim. ' + fdate(W.sun).split(' ')[0];
+  const sameDay = en && iso(s) === iso(en);
+  const multi = en && (en - s) > 36 * 3600e3;
+  if (multi) return days + ' · jusqu\'au ' + fdate(iso(en));
+  const hs = (s.getHours() || s.getMinutes()) ? hh(s) : '';
+  const he = sameDay && en && (en.getHours() || en.getMinutes()) && en > s ? hh(en) : '';
+  return days + (hs ? ' · ' + hs + (he ? ' à ' + he : '') : '');
+}
 
 /* ---------- chargement ---------- */
 async function load() {
-  try {
-    const r = await fetch(`${SB_URL}/rest/v1/programme?id=eq.1&select=payload,updated_at`, {headers: {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY}});
-    const rows = await r.json();
-    DATA = rows[0].payload;
-  } catch (e) {
-    $('heroDates').textContent = 'Le programme n’a pas pu être chargé. Réessaie dans un instant.';
-    return;
-  }
-  ITEMS = DATA.items || [];
-  CATS = (DATA.categories || []).filter((c) => ITEMS.some((x) => x.c === c));
-  if (!DATA.home) DATA.home = {label: 'Malakoff', lat: 48.8169, lng: 2.297};
-  renderHero();
-  render();
-  if (location.hash === '#carte') setView('map');
-  if (location.hash === '#demander') openVoice();
+  const [hhs, feed, shows, plans] = await Promise.all([
+    api('households?select=id,name,lat,lng,max_minutes,members,prefs&limit=1'),
+    rpc('weekend_feed', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 14, p_from: W.sat, p_to: W.sun }),
+    rpc('weekend_showtimes', { p_lat: S.home.lat, p_lng: S.home.lng, p_km: 6, p_from: W.sat, p_to: W.sun }),
+    api('plans?select=*&order=created_at.desc').catch(() => [])
+  ]);
+  S.hh = hhs[0]; S.members = (S.hh && S.hh.members) || [];
+  if (S.me >= S.members.length) S.me = 0;
+  S.feed = (feed || []).map(e => ({ ...e, title: clean(e.title), summary: clean(e.summary) }));
+  S.byId = new Map(S.feed.map(e => [e.id, e]));
+  S.shows = (shows || []).map(s => ({ ...s, d: new Date(s.starts_at) }));
+  S.plans = (plans || []).filter(p => !S.hh || p.household_id === S.hh.id);
+  S.loaded = true;
 }
-load();
-if ('speechSynthesis' in window) speechSynthesis.getVoices();
+async function reloadPlans() { S.plans = (await api('plans?select=*&order=created_at.desc')).filter(p => p.household_id === S.hh.id); }
+
+/* ---------- composants ---------- */
+const ICON = {
+  back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  heart: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.2" aria-hidden="true"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></svg>',
+  share: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" stroke-width="2.2" aria-hidden="true"><path d="M12 3v13M7 8l5-5 5 5M5 14v6h14v-6"/></svg>',
+  pin: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F2542D" stroke-width="2.4" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  place: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+  euro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" stroke-width="2" aria-hidden="true"><path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/></svg>',
+  mic: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'
+};
+const isFav = id => S.plans.some(p => p.item_id === id);
+function rowHTML(e, i, extra) {
+  const t = travel(e.km);
+  return `<a class="row" href="#/e/${encodeURIComponent(e.id)}">${i != null ? `<b class="num">${i}</b>` : ''}<img class="thumb" src="${esc(imgOf(e))}" alt="" loading="lazy" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'">
+    <span class="t"><b>${esc(e.title)}</b><span>${esc(extra || (e.city && !/^paris$/i.test(e.city) ? e.city + ' · ' : '') + t.txt)}</span></span></a>`;
+}
+function cardRowHTML(e, right) {
+  const t = travel(e.km);
+  return `<a class="row card" href="#/e/${encodeURIComponent(e.id)}"><img class="thumb" src="${esc(imgOf(e))}" alt="" loading="lazy" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'">
+    <span class="t"><b>${esc(e.title)}</b><span>${esc((e.venue || e.city || '') + ' · ' + kmTxt(e.km))}</span></span>
+    <span class="side"><b>${esc(right || (t.walk ? t.min + ' min' : ''))}</b><span class="tag">${esc(e.free ? 'Gratuit' : e.category)}</span></span></a>`;
+}
+function whoChips() {
+  return `<div class="chips">${[['fam', 'En famille'], ['adultes', 'Entre adultes'], ['seul', 'Seul']].map(([k, l]) => `<button class="pill ${S.who === k ? 'on' : ''}" data-act="who" data-v="${k}">${l}</button>`).join('')}</div>`;
+}
+function dayChips(act, cur, withAll = true) {
+  const opts = (withAll ? [['all', 'Tout le week-end']] : []).concat([['sat', 'Sam. ' + fdate(W.sat).split(' ')[0]], ['sun', 'Dim. ' + fdate(W.sun).split(' ')[0]]]);
+  return opts.map(([k, l]) => `<button class="pill ${cur === k ? 'on' : ''}" data-act="${act}" data-v="${k}">${l}</button>`).join('');
+}
+
+/* ---------- écrans ---------- */
+function viewDecouvrir() {
+  const pool = S.feed.filter(e => onDay(e, S.day) && within(e));
+  const r = ranked(pool);
+  const heroC = r.find(e => why(e) && !/^(Ateliers|Conférences|Autres)$/.test(e.category)) || r[0];
+  const nearDay = W.today === W.sun ? 'sun' : 'sat';
+  const near = ranked(S.feed.filter(e => onDay(e, nearDay) && travel(e.km).walk && e.id !== (heroC && heroC.id))).slice(0, 5);
+  const pw = activeMembers().flatMap(passionsOf);
+  const pass = pw.length ? ranked(S.feed.filter(e => onDay(e, S.day) && matchPassion(e, pw))).slice(0, 8) : [];
+  const films = topFilms(S.day === 'all' ? null : S.day).slice(0, 8);
+  const byCat = c => ranked(pool.filter(e => e.category === c)).slice(0, 8);
+  const rail = (list) => `<div class="rail">${list.map(e => `<a href="#/e/${encodeURIComponent(e.id)}"><img src="${esc(imgOf(e))}" alt="" loading="lazy" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'"><b>${esc(e.title)}</b><span>${esc(travel(e.km).txt)}</span></a>`).join('')}</div>`;
+  return `
+  <div class="top"><div><span class="kicker">Sam. ${fdate(W.sat)} et dim. ${fdate(W.sun)}</span><h1 class="h1">Ce week-end</h1></div>
+    <a class="loc" href="#/profil">${ICON.pin}${esc(S.home.label)} · ${S.maxMin} min</a></div>
+  ${whoChips()}
+  <div class="chips" style="padding-top:8px">${dayChips('day', S.day)}</div>
+  <div class="cats">${CATS.map(([c, l, h]) => `<a class="cat" href="${h}"><img src="${CAT_IMG[c]}" alt="">${l}</a>`).join('')}</div>
+  ${heroC ? `<a class="hero" href="#/e/${encodeURIComponent(heroC.id)}"><img src="${esc(imgOf(heroC))}" alt="" onerror="this.src='${CAT_IMG[heroC.category] || CAT_IMG.Autres}'">
+    <span class="badge">Le coup de cœur</span>
+    <button class="fav ${isFav(heroC.id) ? 'on' : ''}" data-act="fav" data-id="${esc(heroC.id)}" aria-label="Ajouter à nos sorties">${ICON.heart}</button>
+    <div class="panel"><b>${esc(heroC.title)}</b><span>${esc(whenTxt(heroC))} · ${esc(travel(heroC.km).txt)}${heroC.free ? ' · gratuit' : ''}</span>${why(heroC) ? `<span class="why">${esc(why(heroC))}</span>` : ''}</div></a>` : '<p class="empty">Rien trouvé pour ces critères. Élargissez le trajet dans le profil.</p>'}
+  ${pass.length ? `<div class="sec"><b class="h2">Pour vos passions</b><span class="small">${esc(pw.slice(0, 3).join(', '))}</span></div>${rail(pass)}` : ''}
+  <div class="sec"><b class="h2">Juste à côté ${nearDay === 'sat' ? 'samedi' : 'dimanche'}</b><a href="#/carte">Sur la carte</a></div>
+  ${near.map((e, i) => rowHTML(e, i + 1, (e.venue || e.city || '') + ' · ' + travel(e.km).txt)).join('') || '<p class="empty">Rien à pied ce jour-là.</p>'}
+  ${films.length ? `<div class="sec"><b class="h2">Au cinéma près de chez vous</b><a href="#/cinema">Toutes les séances</a></div>
+    <div class="rail posters">${films.map(f => `<a href="#/cinema/${encodeURIComponent(f.id)}"><img src="${esc(f.poster || CAT_IMG['Cinéma'])}" alt="Affiche ${esc(f.title)}" loading="lazy"><b>${esc(f.title)}</b><span>${esc(f.near.cinema.replace(/^Cinéma /, ''))}</span></a>`).join('')}</div>` : ''}
+  ${['Chiner', 'Expos', 'Spectacles', 'Marchés de Noël', 'Plein air'].map(c => { const l = byCat(c); return l.length ? `<div class="sec"><b class="h2">${c === 'Chiner' ? 'Brocantes et puces' : c}</b><a href="#/liste/${encodeURIComponent(c)}">Tout voir</a></div>${rail(l)}` : ''; }).join('')}
+  <p class="small" style="margin:24px 20px">${S.feed.length} sorties et ${new Set(S.shows.map(s => s.movie_id)).size} films autour de vous ce week-end. Sources : Que faire à Paris, Brocabrac, vide-greniers.org, AlloCiné.</p>`;
+}
+
+function viewListe(cat) {
+  const base = S.feed.filter(e => e.category === cat || (cat === 'Marchés de Noël' && e.category === 'Lumières'));
+  const list = base.filter(e => onDay(e, S.listDay) && (!S.listFree || e.free)).sort((a, b) => a.km - b.km);
+  const walk = list.filter(e => travel(e.km).walk), rest = list.filter(e => !travel(e.km).walk && within(e)), far = list.filter(e => !within(e));
+  const sect = (t, l) => l.length ? `<b style="display:block;margin:16px 20px 8px;font-size:13px;font-weight:800;color:#6B6B6B">${t}</b>${l.slice(0, 60).map(e => cardRowHTML(e, e.category === 'Chiner' ? hh(new Date(e.start_at)) : '')).join('')}` : '';
+  return `
+  <div style="position:relative;height:150px;overflow:hidden"><img src="${CAT_IMG[cat] || CAT_IMG.Autres}" alt="" style="width:100%;height:100%;object-fit:cover">
+    <a href="#/" class="round" style="left:14px" aria-label="Retour">${ICON.back}</a></div>
+  <div class="fbody" style="padding-bottom:4px"><h1 class="h1">${cat === 'Chiner' ? 'Toutes les brocantes' : esc(cat)}</h1>
+    <span class="small" style="font-size:13px">${base.length} ce week-end autour de vous</span></div>
+  <div class="chips">${dayChips('lday', S.listDay)}<button class="pill ${S.listFree ? 'on' : ''}" data-act="lfree">Gratuit</button></div>
+  ${sect('À PIED, MOINS DE 20 MIN', walk)}${sect('EN TRANSPORTS, MOINS DE ' + S.maxMin + ' MIN', rest)}${sect('UN PEU PLUS LOIN', far)}
+  ${list.length ? '' : '<p class="empty">Rien pour ces filtres.</p>'}`;
+}
+
+function viewFiche(id) {
+  const e = S.byId.get(id);
+  if (!e) return `<p class="empty">Cette sortie n'est plus disponible. <a class="link" href="#/">Retour</a></p>`;
+  const t = travel(e.km);
+  const combo = S.feed.filter(o => o.id !== e.id && o.category !== e.category && kmBetween(e.lat, e.lng, o.lat, o.lng) < 1 && ((e.sat && o.sat) || (e.sun && o.sun))).map(o => [score(o), o]).sort((a, b) => b[0] - a[0]).slice(0, 2).map(x => x[1]);
+  const w = why(e);
+  return `
+  <div class="fhead"><img src="${esc(imgOf(e))}" alt="" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'">
+    <a href="#/" class="round" style="left:14px" aria-label="Retour" data-act="back">${ICON.back}</a>
+    <button class="round" style="right:66px" data-act="share" data-id="${esc(e.id)}" aria-label="Partager">${ICON.share}</button>
+    <button class="round fav ${isFav(e.id) ? 'on' : ''}" style="right:14px" data-act="fav" data-id="${esc(e.id)}" aria-label="Ajouter à nos sorties">${ICON.heart}</button></div>
+  <div class="fbody" style="padding-bottom:110px">
+    <span class="eyebrow">${esc(e.category)}${e.free ? ' · gratuit' : ''}</span>
+    <h1 class="h1" style="margin-top:4px">${esc(e.title)}</h1>
+    <div class="info">
+      <div>${ICON.clock}<span><b>${esc(whenTxt(e))}</b></span></div>
+      <div>${ICON.place}<span><b>${esc(e.venue || e.address || '')}</b><br><span style="color:#6B6B6B">${esc([e.address && e.venue ? e.address : '', e.city].filter(Boolean).join(', '))}${e.address || e.city ? ' · ' : ''}${kmTxt(e.km)} · ${t.txt}</span></span></div>
+      ${e.price && !e.free ? `<div>${ICON.euro}<span>${esc(clean(e.price).slice(0, 140))}</span></div>` : ''}
+    </div>
+    ${w ? `<div class="box"><b>Pourquoi pour vous</b><p>${esc(w)}. ${t.walk ? 'C\'est à pied.' : ''} ${e.free ? 'C\'est gratuit.' : ''}${combo.length ? ' Et ça se combine avec une autre sortie juste à côté.' : ''}</p></div>` : ''}
+    ${e.summary ? `<p class="desc">${esc(e.summary.slice(0, 600))}</p>` : ''}
+    ${combo.length ? `<b style="display:block;margin:16px 0 8px;font-size:11px;font-weight:800;color:#6B6B6B">À COMBINER</b>${combo.map(o => `<a class="row" style="margin:0 0 10px" href="#/e/${encodeURIComponent(o.id)}"><img class="thumb" src="${esc(imgOf(o))}" alt="" onerror="this.src='${CAT_IMG[o.category] || CAT_IMG.Autres}'"><span class="t"><b>${esc(o.title)}</b><span>${esc(o.category)} · ${kmTxt(kmBetween(e.lat, e.lng, o.lat, o.lng))} de là</span></span></a>`).join('')}` : ''}
+    <p class="small" style="margin-top:12px">Source : ${e.url ? `<a class="link" style="font-size:11px" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(SRC_NAME[e.source] || e.source)}</a>` : esc(SRC_NAME[e.source] || e.source)}${e.srcs > 1 ? ' (et une autre source)' : ''}. ${e.image ? '' : 'Photo d\'illustration.'}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${S.home.lat},${S.home.lng}&destination=${e.lat},${e.lng}&travelmode=${t.walk ? 'walking' : 'transit'}">Y aller</a>
+    <button class="btn primary" data-act="fav" data-id="${esc(e.id)}">${isFav(e.id) ? 'Dans nos sorties ✓' : 'Ajouter à nos sorties'}</button>
+  </div>`;
+}
+
+/* cinéma */
+function filmsOf(day) {
+  const now = new Date();
+  const m = new Map();
+  S.shows.forEach(s => {
+    if (day && iso(s.d) !== (day === 'sat' ? W.sat : W.sun)) return;
+    if (s.d < now) return;
+    if (S.vo && s.version === 'VF') return;
+    let f = m.get(s.movie_id);
+    if (!f) { f = { id: s.movie_id, title: s.title, poster: s.poster, synopsis: s.synopsis, genres: s.genres || [], runtime: s.runtime, sessions: [] }; m.set(s.movie_id, f); }
+    f.sessions.push(s);
+  });
+  return [...m.values()].map(f => { f.near = f.sessions.reduce((a, b) => (b.km < a.km ? b : a)); return f; });
+}
+function topFilms(day) {
+  const fam = S.who === 'fam';
+  return filmsOf(day).map(f => {
+    const g = f.genres.join(' ');
+    let s = Math.min(f.sessions.length, 30) / 6 - f.near.km;
+    if (fam && /Animation|Famille|Aventure|Comédie/.test(g)) s += 3;
+    if (fam && /Horreur|Epouvante|Épouvante|Erotique|Érotique/.test(g)) s -= 6;
+    return [s, f];
+  }).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+}
+function viewCinema(filmId) {
+  if (!S.cineDay) S.cineDay = W.today === W.sun ? 'sun' : 'sat';
+  const films = topFilms(S.cineDay);
+  const f = films.find(x => x.id === filmId) || films[0];
+  let body = '<p class="empty">Plus de séance ce jour-là autour de vous.</p>';
+  if (f) {
+    const byC = new Map();
+    f.sessions.forEach(s => { if (!byC.has(s.cinema_id)) byC.set(s.cinema_id, []); byC.get(s.cinema_id).push(s); });
+    const cines = [...byC.values()].sort((a, b) => a[0].km - b[0].km);
+    body = `<div style="padding:12px 20px 0">
+      <span class="eyebrow">${esc((f.genres || []).slice(0, 2).join(', ') || 'Film')}${f.runtime ? ' · ' + esc(f.runtime) : ''}</span>
+      <b style="display:block;font-size:21px;font-weight:800;letter-spacing:-.02em;margin:2px 0 4px">${esc(f.title)}</b>
+      ${f.synopsis ? `<p class="syn">${esc(clean(f.synopsis).slice(0, 260))}${clean(f.synopsis).length > 260 ? '…' : ''}</p>` : ''}
+      ${cines.map((ss, i) => { const t = travel(ss[0].km); return `<div class="salle"><span class="t"><b>${esc(ss[0].cinema)}</b><span>${kmTxt(ss[0].km)} · ${t.txt}</span></span>
+        <span class="times">${ss.sort((a, b) => a.d - b.d).map((s, j) => `<button class="time ${i === 0 && j === 0 ? 'hot' : ''}" data-act="seance" data-id="${esc(s.cinema_id + '|' + s.starts_at)}" data-film="${esc(f.id)}">${hhmm(s.d)} <small>${esc(s.version)}</small></button>`).join('')}</span></div>`; }).join('')}
+      <p class="small" style="margin-top:8px">Touchez une séance pour l'ajouter à nos sorties.</p></div>`;
+  }
+  return `
+  <div class="top"><div><span class="kicker">Autour de ${esc(S.home.label)} · moins de 6 km</span><h1 class="h1">Au cinéma</h1></div></div>
+  <div class="chips">${dayChips('cday', S.cineDay, false)}<button class="pill ${S.vo ? 'on' : ''}" data-act="vo">VO seulement</button></div>
+  <div class="rail posters" style="padding-top:16px;padding-bottom:4px">${films.slice(0, 30).map(x => `<a href="#/cinema/${encodeURIComponent(x.id)}"><img class="${f && x.id === f.id ? 'sel' : ''}" src="${esc(x.poster || CAT_IMG['Cinéma'])}" alt="Affiche ${esc(x.title)}" loading="lazy"><b>${esc(x.title)}</b></a>`).join('')}</div>
+  ${body}`;
+}
+
+/* carte */
+function viewCarte() {
+  if (!S.mapDay) S.mapDay = W.today === W.sun ? 'sun' : 'sat';
+  return `<div id="map"></div>
+  <div class="mtop"><div class="search">${ICON.place}<span style="flex:1"><b>Autour de chez nous</b><span>${esc(S.home.label)} · ${S.mapDay === 'sat' ? 'samedi' : 'dimanche'}</span></span></div>
+    <div class="mchips">${dayChips('mday', S.mapDay, false)}<button class="pill ${S.mapWalk ? 'on' : ''}" data-act="mwalk">À pied</button><button class="pill ${S.mapFree ? 'on' : ''}" data-act="mfree">Gratuit</button></div></div>
+  <div class="sheet" id="sheet"></div>`;
+}
+function mapItems() {
+  return S.feed.filter(e => onDay(e, S.mapDay) && (!S.mapFree || e.free) && (S.mapWalk ? travel(e.km).walk : within(e)));
+}
+function initMap() {
+  if (typeof L === 'undefined') return;
+  const items = ranked(mapItems());
+  const top = items.slice(0, 60);
+  MAP = L.map('map', { zoomControl: false, attributionControl: true }).setView([S.home.lat, S.home.lng], S.mapWalk ? 15 : 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(MAP);
+  L.marker([S.home.lat, S.home.lng], { icon: L.divIcon({ className: '', html: '<div class="mhome"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(MAP);
+  top.forEach((e, i) => {
+    const t = travel(e.km);
+    const html = `<a class="mpin ${i === 0 ? 'hot' : ''}" href="#/e/${encodeURIComponent(e.id)}"><img src="${esc(imgOf(e))}" alt="" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'">${t.min} min</a>`;
+    L.marker([e.lat, e.lng], { icon: L.divIcon({ className: '', html, iconSize: null, iconAnchor: [17, 17] }) }).addTo(MAP);
+  });
+  const near = items.slice().sort((a, b) => a.km - b.km).slice(0, 25);
+  document.getElementById('sheet').innerHTML = `<span class="grip"></span><div class="sec" style="margin-top:0"><b class="h2">${S.mapWalk ? 'À 20 min à pied' : 'À moins de ' + S.maxMin + ' min'}</b><span class="small">${items.length} sorties</span></div>
+    ${near.map((e, i) => rowHTML(e, i + 1, (e.venue || e.category) + ' · ' + travel(e.km).txt)).join('') || '<p class="empty">Rien avec ces filtres.</p>'}`;
+  setTimeout(() => MAP && MAP.invalidateSize(), 200);
+}
+
+/* nos sorties et programme */
+function votesOf(p) { return Object.values(p.votes || {}).filter(Boolean).length; }
+function viewSorties() {
+  const list = S.plans.slice().sort((a, b) => votesOf(b) - votesOf(a));
+  const n = S.members.length || 1;
+  return `
+  <div class="top"><div><span class="kicker">${esc((S.hh && S.hh.name) || 'Notre foyer')} · ${S.members.length} membres</span><h1 class="h1">Nos sorties</h1></div></div>
+  <p class="small" style="margin:6px 20px 0;font-size:13px">Ce que vous avez retenu. Chacun vote, on décide ensemble.</p>
+  <a class="hero" style="height:150px" href="#/programme/${W.today === W.sun ? 'sun' : 'sat'}"><img src="img/brassens.jpg" alt="">
+    <div class="panel" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="margin:0"><span style="font-size:11px;font-weight:800;color:#FFB59F;display:block;margin:0">PROGRAMME PROPOSÉ</span><b>La journée toute faite</b><span>Samedi ou dimanche, à pied ou presque</span></span><span class="why" style="margin:0">Voir</span></div></a>
+  <div class="sec"><b class="h2">Nos envies</b><span class="small">Classées par votes</span></div>
+  ${list.length ? list.map(p => {
+    const v = votesOf(p), mine = !!(p.votes || {})[meName()];
+    const href = p.kind === 'event' ? `#/e/${encodeURIComponent(p.item_id)}` : p.kind === 'seance' ? `#/cinema/${encodeURIComponent((p.meta || {}).film || '')}` : '#/';
+    return `<div class="row card"><a href="${href}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0"><img class="thumb" src="${esc(p.image || CAT_IMG.Autres)}" alt="">
+      <span class="t"><b>${esc(p.title)}</b><span>${esc((p.meta || {}).when || '')}${p.added_by ? ' · ajouté par ' + esc(p.added_by) : ''}</span></span></a>
+      <span class="side"><b>${v}/${n}</b><span class="dots">${Array.from({ length: n }, (_, i) => `<span class="dot ${i < v ? 'on' : ''}"></span>`).join('')}</span>
+      <span style="display:flex;gap:4px"><button class="vote ${mine ? 'on' : ''}" data-act="vote" data-id="${p.id}">${mine ? 'Partant' : 'Je vote'}</button><button class="vote" data-act="del" data-id="${p.id}" aria-label="Retirer">×</button></span></span></div>`;
+  }).join('') : '<p class="empty">Rien pour l\'instant. Touchez le cœur sur une sortie, ou une séance de cinéma, pour l\'ajouter ici.</p>'}
+  <p class="small" style="margin:14px 20px">Vous votez en tant que <b>${esc(meName())}</b>. À changer dans Profil.</p>`;
+}
+function buildProgramme(day) {
+  const dkey = day === 'sat' ? W.sat : W.sun;
+  const pool = ranked(S.feed.filter(e => onDay(e, day) && within(e)));
+  const morning = pool.find(e => e.category === 'Chiner' && new Date(e.start_at).getHours() < 11 && travel(e.km).walk) || pool.find(e => e.category === 'Chiner');
+  const near2 = morning ? ranked(S.feed.filter(e => onDay(e, day) && e.id !== morning.id && kmBetween(morning.lat, morning.lng, e.lat, e.lng) < 1.2 && !/^(Ateliers|Conférences|Autres)$/.test(e.category))) : [];
+  const second = near2.find(e => e.category !== 'Chiner') || near2[0];
+  const films = topFilms(day);
+  let seance = null;
+  for (const f of films.slice(0, 10)) { const s = f.sessions.filter(s => iso(s.d) === dkey && s.d.getHours() >= 14 && s.d.getHours() <= 17).sort((a, b) => a.km - b.km)[0]; if (s) { seance = { f, s }; break; } }
+  const late = pool.find(e => /Spectacles|Marchés de Noël|Lumières|Expos/.test(e.category) && e.id !== (second && second.id));
+  return { morning, second, seance, late };
+}
+function viewProgramme(day) {
+  day = day === 'sun' ? 'sun' : 'sat';
+  const P = buildProgramme(day);
+  const step = (h, e, sub) => e ? `<a class="step" href="#/e/${encodeURIComponent(e.id)}"><span class="h">${h}</span><span class="c"><img src="${esc(imgOf(e))}" alt="" onerror="this.src='${CAT_IMG[e.category] || CAT_IMG.Autres}'"><span><b>${esc(e.title)}</b><span>${esc(sub || travel(e.km).txt)}</span></span></span></a>` : '';
+  return `
+  <div class="top"><a href="#/sorties" class="loc" aria-label="Retour" style="padding:12px">${ICON.back}</a><span class="kicker">${day === 'sat' ? 'Samedi ' + fdate(W.sat) : 'Dimanche ' + fdate(W.sun)}</span><span style="width:44px"></span></div>
+  <h1 class="h1" style="margin:12px 20px 0">Notre journée</h1>
+  <p class="small" style="margin:6px 20px 0;font-size:14px">Composée selon vos goûts, au plus près de chez vous.</p>
+  <div class="chips">${dayChips('pday', day, false)}</div>
+  <div class="tl">
+    ${step('9 h', P.morning, P.morning && travel(P.morning.km).txt + (P.morning.free ? ' · gratuit' : ''))}
+    ${step('11 h', P.second, P.second && P.morning ? P.second.category + ' · ' + kmTxt(kmBetween(P.morning.lat, P.morning.lng, P.second.lat, P.second.lng)) + ' de l\'étape d\'avant' : '')}
+    <div class="step"><span class="h">13 h</span><span class="dash">Déjeuner · bientôt proposé par l'appli</span></div>
+    ${P.seance ? `<a class="step" href="#/cinema/${encodeURIComponent(P.seance.f.id)}"><span class="h">${hh(P.seance.s.d)}</span><span class="c"><img src="${esc(P.seance.f.poster || CAT_IMG['Cinéma'])}" alt="" style="object-position:top"><span><b>${esc(P.seance.f.title)}</b><span>${esc(P.seance.s.cinema)} · ${esc(P.seance.s.version)} · ${travel(P.seance.s.km).txt}</span></span></span></a>` : ''}
+    ${step('18 h', P.late, P.late && P.late.category + ' · ' + travel(P.late.km).txt)}
+  </div>
+  <div style="display:flex;gap:10px;margin:14px 20px 0">
+    <button class="btn" data-act="sharepg" data-v="${day}">Envoyer à la famille</button>
+    <button class="btn primary" data-act="addpg" data-v="${day}">Tout ajouter</button>
+  </div>`;
+}
+
+/* profil */
+function viewProfil() {
+  const m = S.members[S.me] || { name: 'Moi', likes: [] };
+  const pw = passionsOf(m);
+  const moi = `
+  <div class="pcard"><b style="font-size:13px;color:#6B6B6B;font-weight:800">JE SUIS</b>
+    <div class="tags">${S.members.map((x, i) => `<button class="ptag ${i === S.me ? 'hot' : ''}" data-act="me" data-v="${i}">${esc(x.name)}</button>`).join('')}</div></div>
+  <div class="pcard"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px;font-weight:800">Mes passions</b><span class="small">En mes mots</span></div>
+    <div class="tags">${pw.map(p => `<button class="ptag hot" data-act="unpass" data-v="${esc(p)}">${esc(p)} ×</button>`).join('')}${(m.likes || []).map(l => `<span class="ptag">${esc(l)}</span>`).join('')}</div>
+    <div class="field"><input id="newpass" placeholder="Ex. mangas, jazz, vélo, céramique" aria-label="Ajouter une passion"><button class="vote on" data-act="addpass">Ajouter</button></div>
+    <p class="small" style="margin-top:10px;line-height:1.45">Les passions en couleur sont cherchées dans toutes les sources, même au-delà de votre trajet habituel.</p>
+    <a class="btn" style="margin-top:12px;background:#1A1A1A;color:#fff" href="#/assistant">Parler de mes goûts à l'assistant</a></div>
+  <div class="pcard" style="padding:4px 14px">
+    <div class="lineitem"><span><b>Trajet habituel</b><span>Au-delà, seules vos passions remontent</span></span><b>${S.maxMin} min</b></div>
+    <input type="range" min="10" max="60" step="5" value="${S.maxMin}" data-act="maxmin" aria-label="Trajet maximum" style="margin:4px 0 8px">
+    <div class="lineitem"><span><b>Quand je sors seul</b><span>Mes goûts passent avant ceux du foyer</span></span><button class="switch ${S.solo ? 'on' : ''}" data-act="solo" aria-label="Mes goûts d'abord quand je sors seul"></button></div>
+  </div>`;
+  const foyer = `
+  <div class="pcard" style="padding:4px 14px">
+    <div class="lineitem"><span><b>Point de départ</b><span>${esc(S.home.label)}</span></span><button class="vote" data-act="geo">Ma position</button></div>
+    ${S.home.label !== 'Malakoff' ? '<div class="lineitem"><span><b>Revenir à la maison</b><span>Malakoff</span></span><button class="vote" data-act="homeback">Malakoff</button></div>' : ''}
+  </div>
+  <div class="pcard" style="padding:4px 14px">${S.members.map((x, i) => `<div class="lineitem" style="justify-content:flex-start"><span class="av" style="background:${AV_COL[i % AV_COL.length]}">${esc(x.name.split(' ').map(w => w[0]).join('').slice(0, 2))}</span><span style="flex:1"><b>${esc(x.name)}</b><span>${esc([...(x.likes || []), ...passionsOf(x)].join(', '))}</span></span></div>`).join('')}</div>
+  <div class="tags" style="margin:12px 20px 0">${Object.entries((S.hh && S.hh.prefs) || {}).filter(([k]) => k !== 'defaut_qui').map(([k, v]) => `<span class="ptag" style="background:#fff">${esc(k === 'foule' ? 'Foule : ' + v : k === 'budget' ? 'Budget ' + v : v)}</span>`).join('')}</div>`;
+  return `
+  <div class="top"><div><span class="kicker">Profil</span><h1 class="h1">${S.profTab === 'moi' ? 'Mon profil' : 'Notre foyer'}</h1></div></div>
+  <div class="seg"><button class="${S.profTab === 'moi' ? 'on' : ''}" data-act="ptab" data-v="moi">Moi</button><button class="${S.profTab === 'foyer' ? 'on' : ''}" data-act="ptab" data-v="foyer">Le foyer</button></div>
+  ${S.profTab === 'moi' ? moi : foyer}`;
+}
+
+/* assistant */
+const SUGG = ['Un film pour toute la famille samedi après-midi ?', 'Une brocante demain matin à pied ?', 'Quoi faire s\'il pleut ?', 'J\'adore les mangas'];
+function viewAssistant() {
+  if (!S.chat.length) S.chat.push({ bot: 'Bonjour. Posez-moi une question précise sur le week-end, ou dites-moi ce qui vous passionne.' });
+  return `
+  <div class="top"><a href="#/" class="loc" style="padding:12px" aria-label="Fermer">${ICON.back}</a><b style="font-size:15px">Demandez-moi</b><span style="width:44px"></span></div>
+  <div class="chat" id="chat">${S.chat.map(m => m.me ? `<div class="me">${esc(m.me)}</div>` : `<div class="bot"><div class="bubble">${esc(m.bot)}</div>${m.html || ''}</div>`).join('')}</div>
+  <div class="dock">
+    <div class="sugg">${SUGG.map(s => `<button class="pill" data-act="sugg" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+    <form class="ask" data-act="askform"><input id="q" placeholder="Votre question" aria-label="Votre question" autocomplete="off"><button type="button" class="micbig" data-act="listen" aria-label="Parler">${ICON.mic}</button></form>
+  </div>`;
+}
+function answer(q) {
+  const n = norm(q);
+  // passions
+  const pm = n.match(/(?:j'?\s?adore|j'?\s?aime|ma passion c'?est|je suis fan de|je kiffe)\s+(.+)/);
+  if (pm) {
+    const words = pm[1].replace(/\b(les|la|le|l'|des|du|de|surtout|beaucoup|vraiment)\b/g, ' ').split(/,| et |\.|!/).map(s => s.trim()).filter(s => s.length > 2).slice(0, 4);
+    const m = S.members[S.me]; if (m && words.length) { const cur = new Set(passionsOf(m)); words.forEach(w => cur.add(w)); S.passions[m.name] = [...cur]; ls.set('passions', S.passions); }
+    const found = S.feed.filter(e => matchPassion(e, words));
+    return { bot: `Noté pour ${meName()} : ${words.join(', ')}. Je le chercherai dans toutes les sources, même loin.` + (found.length ? ` Ce week-end, j'ai déjà trouvé ${found.length} sortie${found.length > 1 ? 's' : ''}.` : ' Rien ce week-end pour l\'instant, je vous le signalerai.'), list: found.slice(0, 3) };
+  }
+  let day = /dimanche/.test(n) ? 'sun' : /samedi/.test(n) ? 'sat' : /demain/.test(n) ? (W.today === W.sat ? 'sun' : 'sat') : /aujourd|ce soir|maintenant|cet apres/.test(n) ? (W.today === W.sun ? 'sun' : 'sat') : 'all';
+  const dkey = day === 'sat' ? W.sat : day === 'sun' ? W.sun : null;
+  let hMin = 0, hMax = 24;
+  if (/matin/.test(n)) hMax = 12; if (/apres-?midi|aprem/.test(n)) { hMin = 12; hMax = 18; } if (/soir/.test(n)) hMin = 18;
+  const at = n.match(/(\d{1,2})\s?h/); if (at) { hMin = +at[1] - 1; hMax = +at[1] + 2; }
+  const walk = /pied|pas loin|a cote|pres d/.test(n);
+  if (/film|cine|seance|vo\b|version originale/.test(n)) {
+    const vo = /\bvo\b|vost|version originale/.test(n), vf = /\bvf\b|en francais/.test(n), fam = /famille|enfant|tout le monde|ado/.test(n);
+    const now = new Date();
+    let ss = S.shows.filter(s => s.d > now && (!dkey || iso(s.d) === dkey) && s.d.getHours() >= hMin && s.d.getHours() < hMax && (!vo || s.version !== 'VF') && (!vf || s.version === 'VF') && (!walk || travel(s.km).walk));
+    if (fam) ss = ss.filter(s => /Animation|Famille|Aventure|Comédie/.test((s.genres || []).join(' ')));
+    ss.sort((a, b) => (a.km - b.km) || (a.d - b.d));
+    const seen = new Set(), pick = [];
+    for (const s of ss) { if (seen.has(s.movie_id)) continue; seen.add(s.movie_id); pick.push(s); if (pick.length === 3) break; }
+    if (!pick.length) return { bot: 'Je ne trouve pas de séance qui corresponde. Essayez un autre moment ou un autre jour.' };
+    const a = pick[0];
+    return {
+      bot: `« ${a.title} » passe à ${hh(a.d)} ${a.version === 'VF' ? 'en VF' : 'en ' + a.version} au ${a.cinema}, ${travel(a.km).txt}.` + (pick[1] ? ` Autre idée : « ${pick[1].title} » à ${hh(pick[1].d)} au ${pick[1].cinema}.` : ''),
+      html: pick.map(s => `<a class="row card" style="margin:0" href="#/cinema/${encodeURIComponent(s.movie_id)}"><img class="thumb" src="${esc(s.poster || CAT_IMG['Cinéma'])}" alt="" style="object-position:top"><span class="t"><b>${esc(s.title)}</b><span>${esc(s.cinema)} · ${travel(s.km).txt}</span></span><span class="side"><b>${hhmm(s.d)}</b><span class="tag">${esc(s.version)}</span></span></a>`).join('')
+    };
+  }
+  const CK = [[/brocante|vide.?grenier|puce|chiner|vide.?maison|bourse/, 'Chiner'], [/expo|musee|galerie/, 'Expos'], [/spectacle|theatre|concert|danse|cirque|humour/, 'Spectacles'], [/noel|illumination|lumiere/, 'Marchés de Noël'], [/balade|parc|jardin|plein air|nature|promenade/, 'Plein air'], [/atelier/, 'Ateliers']];
+  const cat = (CK.find(([r]) => r.test(n)) || [])[1];
+  const free = /gratuit/.test(n), rain = /pleu|pluie|au chaud|interieur|abri/.test(n);
+  const STOP = new Set('quoi faire faire avec pour dans demain samedi dimanche matin soir apres midi week-end weekend cette pres pied loin famille enfants gratuit gratuite sortie sorties quelque chose idee idees une des les est-ce que quel quelle quels quelles vers chez nous moi aller voir pleut pluie trop pas'.split(' '));
+  const kw = n.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter(w => w.length > 3 && !STOP.has(w));
+  let pool = S.feed.filter(e => onDay(e, day) && (!cat || likeCat(e.category) === cat) && (!free || e.free) && (!walk || travel(e.km).walk) && (!rain || e.indoor !== false && !/Plein air/.test(e.category)));
+  pool = pool.filter(e => { if (hMax === 24 && hMin === 0) return true; const s = new Date(e.start_at), en = e.end_at ? new Date(e.end_at) : s; if ((en - s) > 36e5 * 20) return true; return s.getHours() < hMax && (en.getHours() || 23) >= hMin; });
+  if (!cat && kw.length) { const hit = pool.filter(e => kw.some(w => norm(e.title + ' ' + e.summary).includes(w))); if (hit.length) pool = hit; }
+  if (!pool.length) return { bot: 'Je ne trouve rien qui corresponde exactement. Essayez sans un des critères, ou un autre jour.' };
+  const list = ranked(pool).slice(0, 3); const a = list[0];
+  return { bot: `Je vous propose « ${a.title} », ${whenTxt(a).toLowerCase()}, ${travel(a.km).txt}${a.free ? ', gratuit' : ''}.` + (list[1] ? ` Ou bien « ${list[1].title} ».` : ''), list };
+}
+function ask(q) {
+  q = (q || '').trim(); if (!q) return;
+  S.chat.push({ me: q });
+  const r = answer(q);
+  S.chat.push({ bot: r.bot, html: r.html || (r.list || []).map(e => cardRowHTML(e).replace('class="row card"', 'class="row card" style="margin:0"')).join('') });
+  render();
+  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(r.bot); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } } catch (e) { }
+  setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
+}
+function listen(btn) {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) { toast('La dictée n\'est pas disponible sur ce navigateur. Écrivez votre question.'); return; }
+  const r = new R(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1;
+  btn.classList.add('live');
+  r.onresult = ev => { btn.classList.remove('live'); ask(ev.results[0][0].transcript); };
+  r.onerror = () => { btn.classList.remove('live'); toast('Je n\'ai pas entendu. Réessayez.'); };
+  r.onend = () => btn.classList.remove('live');
+  r.start();
+}
+
+/* ---------- actions ---------- */
+async function addPlan(p) {
+  if (!S.hh) return;
+  const row = { household_id: S.hh.id, added_by: meName(), votes: { [meName()]: true }, ...p };
+  try { await api('plans', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) }); await reloadPlans(); toast('Ajouté à nos sorties'); }
+  catch (e) { toast('Impossible d\'ajouter pour l\'instant'); }
+}
+async function toggleFav(id) {
+  const ex = S.plans.find(p => p.item_id === id);
+  if (ex) { await api('plans?id=eq.' + ex.id, { method: 'DELETE' }).catch(() => { }); await reloadPlans(); toast('Retiré de nos sorties'); render(); return; }
+  const e = S.byId.get(id); if (!e) return;
+  await addPlan({ kind: 'event', item_id: e.id, title: e.title, day: e.sat ? W.sat : W.sun, image: imgOf(e), meta: { when: whenTxt(e), km: e.km, cat: e.category } });
+  render();
+}
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, v = el.dataset.v;
+  if (a === 'back') { if (history.length > 1) { ev.preventDefault(); history.back(); } return; }
+  if (['fav', 'share', 'vote', 'del', 'seance', 'listen', 'sugg', 'addpass', 'unpass', 'geo', 'homeback', 'sharepg', 'addpg'].includes(a) || el.tagName === 'BUTTON') ev.preventDefault();
+  switch (a) {
+    case 'who': S.who = v; ls.set('who', v); break;
+    case 'day': S.day = v; break;
+    case 'lday': S.listDay = v; break;
+    case 'lfree': S.listFree = !S.listFree; break;
+    case 'cday': S.cineDay = v; break;
+    case 'vo': S.vo = !S.vo; break;
+    case 'mday': S.mapDay = v; break;
+    case 'mwalk': S.mapWalk = !S.mapWalk; break;
+    case 'mfree': S.mapFree = !S.mapFree; break;
+    case 'pday': location.hash = '#/programme/' + v; return;
+    case 'ptab': S.profTab = v; break;
+    case 'me': S.me = +v; ls.set('me', S.me); break;
+    case 'solo': S.solo = !S.solo; ls.set('solo', S.solo); break;
+    case 'fav': ev.stopPropagation(); await toggleFav(el.dataset.id); return;
+    case 'share': { const e = S.byId.get(el.dataset.id); const txt = e.title + ' · ' + whenTxt(e) + (e.url ? '\n' + e.url : ''); if (navigator.share) navigator.share({ title: e.title, text: txt }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Copié'); } return; }
+    case 'vote': { const p = S.plans.find(x => x.id === el.dataset.id); if (!p) return; const votes = { ...(p.votes || {}) }; votes[meName()] = !votes[meName()]; await api('plans?id=eq.' + p.id, { method: 'PATCH', body: JSON.stringify({ votes }) }).catch(() => toast('Vote impossible')); await reloadPlans(); break; }
+    case 'del': await api('plans?id=eq.' + el.dataset.id, { method: 'DELETE' }).catch(() => { }); await reloadPlans(); break;
+    case 'seance': { const [cid, st] = el.dataset.id.split('|'); const s = S.shows.find(x => x.cinema_id === cid && x.starts_at === st && x.movie_id === el.dataset.film); if (!s) return; await addPlan({ kind: 'seance', item_id: s.movie_id + '|' + cid + '|' + st, title: s.title + ' · ' + hh(s.d), day: iso(s.d), image: s.poster, meta: { when: (iso(s.d) === W.sat ? 'Sam. ' : 'Dim. ') + hh(s.d) + ' · ' + s.cinema + ' · ' + s.version, film: s.movie_id } }); return; }
+    case 'addpass': { const i = document.getElementById('newpass'); const w = (i.value || '').split(',').map(s => s.trim()).filter(Boolean); if (!w.length) return; const m = S.members[S.me]; S.passions[m.name] = [...new Set([...passionsOf(m), ...w])]; ls.set('passions', S.passions); break; }
+    case 'unpass': { const m = S.members[S.me]; S.passions[m.name] = passionsOf(m).filter(x => x !== v); ls.set('passions', S.passions); break; }
+    case 'geo': if (!navigator.geolocation) { toast('Position indisponible'); return; } navigator.geolocation.getCurrentPosition(async p => { S.home = { lat: p.coords.latitude, lng: p.coords.longitude, label: 'Ma position' }; ls.set('home', S.home); await load(); render(); toast('Départ : votre position'); }, () => toast('Position refusée')); return;
+    case 'homeback': S.home = { lat: 48.8169, lng: 2.2970, label: 'Malakoff' }; ls.set('home', S.home); await load(); break;
+    case 'sugg': ask(v); return;
+    case 'listen': listen(el); return;
+    case 'sharepg': { const P = buildProgramme(v); const lines = [P.morning && '9 h · ' + P.morning.title, P.second && '11 h · ' + P.second.title, '13 h · Déjeuner', P.seance && hh(P.seance.s.d) + ' · ' + P.seance.f.title + ' (' + P.seance.s.cinema + ')', P.late && '18 h · ' + P.late.title].filter(Boolean); const txt = 'Notre ' + (v === 'sat' ? 'samedi' : 'dimanche') + ' :\n' + lines.join('\n') + '\n' + location.origin; if (navigator.share) navigator.share({ text: txt }).catch(() => { }); else { navigator.clipboard && navigator.clipboard.writeText(txt); toast('Programme copié'); } return; }
+    case 'addpg': { const P = buildProgramme(v); for (const e of [P.morning, P.second, P.late].filter(Boolean)) if (!isFav(e.id)) await addPlan({ kind: 'event', item_id: e.id, title: e.title, day: v === 'sat' ? W.sat : W.sun, image: imgOf(e), meta: { when: whenTxt(e), km: e.km, cat: e.category } }); toast('Programme ajouté à nos sorties'); return; }
+    default: return;
+  }
+  render();
+});
+document.addEventListener('submit', ev => { if (ev.target.matches('[data-act=askform]')) { ev.preventDefault(); const i = document.getElementById('q'); ask(i.value); } });
+document.addEventListener('change', ev => { if (ev.target.matches('[data-act=maxmin]')) { S.maxMin = +ev.target.value; ls.set('maxMin', S.maxMin); render(); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'newpass') { ev.preventDefault(); document.querySelector('[data-act=addpass]').click(); } });
+
+/* ---------- routeur ---------- */
+function render() {
+  const app = document.getElementById('app'), bar = document.getElementById('bar');
+  if (MAP) { MAP.remove(); MAP = null; }
+  if (!S.loaded) return;
+  const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  const [r, arg] = [h.split('/')[0], h.split('/').slice(1).join('/')];
+  let html, tab = '';
+  switch (r) {
+    case '': html = viewDecouvrir(); tab = 'decouvrir'; break;
+    case 'liste': html = viewListe(arg); tab = 'decouvrir'; break;
+    case 'e': html = viewFiche(arg); break;
+    case 'cinema': html = viewCinema(arg); tab = 'decouvrir'; break;
+    case 'carte': html = viewCarte(); tab = 'carte'; break;
+    case 'sorties': html = viewSorties(); tab = 'sorties'; break;
+    case 'programme': html = viewProgramme(arg); tab = 'sorties'; break;
+    case 'profil': html = viewProfil(); tab = 'profil'; break;
+    case 'assistant': html = viewAssistant(); break;
+    default: html = viewDecouvrir(); tab = 'decouvrir';
+  }
+  const y = window.scrollY, same = render.last === h;
+  app.innerHTML = html;
+  render.last = h;
+  bar.hidden = r === 'e' || r === 'assistant';
+  bar.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  if (r === 'carte') initMap();
+  window.scrollTo(0, same ? y : 0);
+  if (r === 'assistant') window.scrollTo(0, document.body.scrollHeight);
+}
+window.addEventListener('hashchange', render);
+(async () => {
+  try { await load(); render(); }
+  catch (e) { document.getElementById('app').innerHTML = `<p class="empty">Impossible de charger le week-end pour l'instant. Réessayez dans un moment.<br><span class="small">${esc(e.message)}</span></p>`; }
 })();

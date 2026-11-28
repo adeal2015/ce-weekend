@@ -1,129 +1,28 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ce week-end</title>
-<meta name="theme-color" content="#16392c">
-<meta name="description" content="Les sorties du week-end à Paris et en Île-de-France.">
+<meta name="theme-color" content="#FAFAF8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ce week-end">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="style.css?v=5">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
-
-<header class="hero" id="hero">
-  <div class="hero-img" id="heroImg"></div>
-  <div class="hero-shade"></div>
-  <div class="hero-in">
-    <div class="brand"><span class="dot"></span>Ce week-end</div>
-    <h1 id="heroTitle">Que fait-on ce week-end ?</h1>
-    <p class="hero-sub" id="heroDates">Chargement du programme…</p>
-    <div class="alerts" id="alerts"></div>
-    <button class="ask" id="askBtn" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg>
-      <span><b>Dis-moi ce que tu cherches</b><small>« Dimanche en famille, au chaud, pas loin »</small></span>
-    </button>
-  </div>
-</header>
-
-<main>
-  <section class="who wrap" aria-label="Avec qui">
-    <h2>Avec qui ?</h2>
-    <div class="who-grid" id="who"></div>
-  </section>
-
-  <section class="wrap picks" id="picksWrap">
-    <div class="sec-head"><h2>Nos coups de cœur</h2><div class="arrows"><button type="button" class="arr" id="pPrev" aria-label="Coups de cœur précédents">‹</button><button type="button" class="arr" id="pNext" aria-label="Coups de cœur suivants">›</button></div></div>
-    <div class="rail" id="picks"></div>
-  </section>
-
-  <div class="bar" id="bar">
-    <div class="wrap bar-in">
-      <div class="row">
-        <div class="seg" id="day"></div>
-        <button class="tog" id="free" type="button">Gratuit</button>
-        <button class="tog" id="abri" type="button">Au chaud</button>
-        <button class="tog" id="near" type="button">Près de chez nous</button>
-      </div>
-      <div class="row cats" id="cats"></div>
-      <div class="row foot">
-        <div class="views" role="tablist">
-          <button type="button" id="vList" role="tab" aria-selected="true">Liste</button>
-          <button type="button" id="vMap" role="tab" aria-selected="false">Carte</button>
-        </div>
-        <span class="count" id="count"></span>
-        <button class="link" id="reset" type="button">Tout réinitialiser</button>
-      </div>
-    </div>
-  </div>
-
-  <section class="wrap" id="listView">
-    <div class="grid" id="grid"></div>
-    <div class="empty" id="empty" hidden>
-      <p>Rien ne correspond à ces filtres.</p>
-      <button class="tog on" id="reset2" type="button">Tout afficher</button>
-    </div>
-  </section>
-
-  <section class="wrap" id="mapView" hidden>
-    <div id="map"></div>
-    <p class="map-note" id="mapNote"></p>
-  </section>
-</main>
-
-<footer class="wrap foot-info">
-  <p id="maj"></p>
-  <p>Sources : Sortir à Paris, L’Officiel des spectacles, Brocabrac, Paris je t’aime, JDS, Time Out Paris, Que faire à Paris, AlloCiné, Pathé, UGC. Horaires et tarifs à vérifier sur la source avant de partir.</p>
-</footer>
-
-<div class="sheet" id="sheet" hidden>
-  <div class="sheet-bg" data-close></div>
-  <article class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sTitle">
-    <button class="x" data-close aria-label="Fermer" type="button">×</button>
-    <div class="s-img" id="sImg"></div>
-    <div class="s-body">
-      <span class="s-cat" id="sCat"></span>
-      <h3 id="sTitle"></h3>
-      <ul class="s-facts" id="sFacts"></ul>
-      <p class="s-note" id="sNote"></p>
-      <div class="s-tags" id="sTags"></div>
-      <div class="s-actions" id="sActions"></div>
-    </div>
-  </article>
-</div>
-
-<div class="voice" id="voice" hidden>
-  <div class="voice-card" role="dialog" aria-modal="true" aria-label="Assistant">
-    <button class="x" id="vClose" aria-label="Fermer" type="button">×</button>
-    <div class="orb" id="orb"><span></span><span></span><span></span></div>
-    <p class="v-state" id="vState">Je t’écoute…</p>
-    <p class="v-text" id="vText"></p>
-    <form class="v-form" id="vForm">
-      <input id="vInput" type="text" placeholder="Ou écris ta demande ici" autocomplete="off">
-      <button type="submit">OK</button>
-    </form>
-    <div class="v-understood" id="vUnderstood"></div>
-    <div class="v-results" id="vResults"></div>
-    <div class="v-actions">
-      <button type="button" class="tog" id="vAgain">Parler à nouveau</button>
-      <button type="button" class="tog on" id="vShow">Voir les résultats</button>
-    </div>
-  </div>
-</div>
-
-<button class="fab" id="fab" type="button" aria-label="Demander à voix haute">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg>
-</button>
-
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="app.js?v=5"></script>
+<div id="app"><p class="loading">Chargement du week-end…</p></div>
+<nav class="bar" id="bar">
+  <a href="#/" data-tab="decouvrir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>Découvrir</a>
+  <a href="#/carte" data-tab="carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Carte</a>
+  <a href="#/assistant" class="mic" aria-label="Assistant vocal"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></a>
+  <a href="#/sorties" data-tab="sorties"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Nos sorties</a>
+  <a href="#/profil" data-tab="profil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profil</a>
+</nav>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
